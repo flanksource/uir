@@ -4,7 +4,6 @@ import (
 	dbcontext "github.com/flanksource/commons-db/context"
 	"github.com/flanksource/commons-db/models"
 	"github.com/flanksource/uir/storage"
-	"github.com/flanksource/uir/storage/storagetest"
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -52,7 +51,6 @@ var _ = Describe("connection and database module storage", func() {
 			for _, statement := range previous {
 				Expect(database.Exec(statement).Error).To(Succeed(), statement)
 			}
-			Expect(storagetest.ForgetMigratedSchema(ctx, database, opened)).To(Succeed())
 			Expect(database.Exec(`INSERT INTO connections (id, name, namespace, type, url, username, password, certificate, insecure_tls, created_at, updated_at)
 				VALUES (?, 'warehouse', '', 'postgres', 'postgres://db.example/', '', '', '', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`, legacy).Error).To(Succeed())
 			Expect(database.Create(&models.Connection{Name: "Cache", Type: models.ConnectionTypeRedis, URL: "redis://cache.example:6379"}).Error).To(HaveOccurred())
