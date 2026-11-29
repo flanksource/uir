@@ -7,7 +7,7 @@ require (
 	github.com/bmatcuk/doublestar/v4 v4.10.0
 	github.com/flanksource/clicky v1.21.101
 	github.com/flanksource/commons v1.65.0
-	github.com/flanksource/commons-db v0.1.94-0.20261129114520-b355414e173d
+	github.com/flanksource/commons-db v0.1.94-0.20261129141809-8cda994dcbc7
 	github.com/flanksource/commons-db/cmd/query v0.1.93
 	github.com/flanksource/gavel v0.0.80-0.20261125042012-0c61ab5112eb
 	github.com/flanksource/sqlglot-go v1.7.2-0.20261129095649-51238d4543ac
