@@ -5,15 +5,16 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/flanksource/commons-db/git"
 	"github.com/flanksource/uir/internal/progress"
 
 	"github.com/flanksource/uir/storage"
@@ -68,9 +69,11 @@ func populateRoot(ctx context.Context, root *discoveredRoot, roots []discoveredR
 		}
 	}
 	if options.Source == nil {
-		root.GitCommit = gitValue(ctx, root.LocalPath, "rev-parse", "HEAD")
-		root.Revision = root.GitCommit
-		root.RepositoryURI = gitValue(ctx, root.LocalPath, "remote", "get-url", "origin")
+		checkout, err := readCheckout(ctx, root.LocalPath)
+		if err != nil && !errors.Is(err, git.ErrNotRepository) {
+			return fmt.Errorf("read the Git checkout of root %q: %w", root.RootKey, err)
+		}
+		root.GitCommit, root.Revision, root.RepositoryURI = checkout.Head, checkout.Head, checkout.Origin
 	} else {
 		setSourceIdentity(root, *options.Source)
 	}
@@ -116,7 +119,7 @@ func populateRoot(ctx context.Context, root *discoveredRoot, roots []discoveredR
 	}
 	sort.Slice(root.Files, func(i, j int) bool { return root.Files[i].PathKey < root.Files[j].PathKey })
 	if options.Source == nil {
-		if root.WorktreeState, err = worktreeState(ctx, root.LocalPath, root.GitCommit, root.Files); err != nil {
+		if root.WorktreeState, err = worktreeState(ctx, root.LocalPath, root.GitCommit); err != nil {
 			return err
 		}
 	}
@@ -163,12 +166,12 @@ func populateRoot(ctx context.Context, root *discoveredRoot, roots []discoveredR
 }
 
 func workspaceManifestDirty(ctx context.Context, directory, commit, workFile string) (bool, error) {
-	top := gitValue(ctx, directory, "rev-parse", "--show-toplevel")
-	if top == "" {
-		return false, fmt.Errorf("find Git root for workspace of %q", directory)
+	checkout, err := readCheckout(ctx, directory)
+	if err != nil {
+		return false, fmt.Errorf("find Git root for workspace of %q: %w", directory, err)
 	}
 	for _, candidate := range []string{workFile, workFile + ".sum"} {
-		relative, err := filepath.Rel(top, candidate)
+		relative, err := filepath.Rel(checkout.Root, candidate)
 		if err != nil || !filepath.IsLocal(relative) {
 			return true, nil
 		}
@@ -176,8 +179,10 @@ func workspaceManifestDirty(ctx context.Context, directory, commit, workFile str
 		if err != nil && !os.IsNotExist(err) {
 			return false, fmt.Errorf("read workspace manifest %q: %w", candidate, err)
 		}
-		command := exec.CommandContext(ctx, "git", "-C", top, "show", commit+":"+filepath.ToSlash(relative))
-		committed, gitErr := command.Output()
+		committed, gitErr := git.ReadCommittedFile(ctx, git.CommittedFileOptions{Directory: checkout.Root, Commit: commit, Path: filepath.ToSlash(relative)})
+		if gitErr != nil && !errors.Is(gitErr, fs.ErrNotExist) {
+			return false, fmt.Errorf("read workspace manifest %q at %s: %w", candidate, commit, gitErr)
+		}
 		if gitErr != nil && os.IsNotExist(err) {
 			continue
 		}
@@ -299,44 +304,21 @@ func shouldSkipRootDiscovery(name string) bool {
 		(strings.HasPrefix(name, ".") && name != ".") || strings.HasPrefix(name, "_")
 }
 
-func gitValue(ctx context.Context, directory string, args ...string) string {
-	ctx, finish := progress.Begin(ctx, "Git", 0)
-	defer finish()
-	progress.Item(ctx, strings.Join(args, " "))
-	commandArgs := append([]string{"-C", directory}, args...)
-	output, err := exec.CommandContext(ctx, "git", commandArgs...).Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(output))
-}
-
 // worktreeState reports whether the module's files are exactly its revision's files: Git reports no
-// change under the directory and every indexed file is tracked. Without a revision the module is not
-// in a Git checkout (or the checkout has no commit), so the state is unknown.
-func worktreeState(ctx context.Context, directory, revision string, files []discoveredFile) (storage.WorktreeState, error) {
+// change under the directory. An untracked file the module would index is such a change, because
+// the run indexes only visible files and Git reports every untracked one it does not ignore. Without a
+// revision the module is not in a Git checkout (or the checkout has no commit), so the state is
+// unknown.
+func worktreeState(ctx context.Context, directory, revision string) (storage.WorktreeState, error) {
 	if revision == "" {
 		return storage.WorktreeUnknown, nil
 	}
-	status, err := exec.CommandContext(ctx, "git", "--no-optional-locks", "-C", directory, "status", "--porcelain", "--", ".").Output()
+	checkout, err := readCheckout(ctx, directory)
 	if err != nil {
 		return "", fmt.Errorf("read Git worktree state of %q: %w", directory, err)
 	}
-	if len(strings.TrimSpace(string(status))) > 0 {
+	if checkout.ChangedUnder(directory) {
 		return storage.WorktreeDirty, nil
-	}
-	listed, err := exec.CommandContext(ctx, "git", "--no-optional-locks", "-C", directory, "ls-files", "-z", "--", ".").Output()
-	if err != nil {
-		return "", fmt.Errorf("list Git-tracked files of %q: %w", directory, err)
-	}
-	tracked := map[string]bool{}
-	for _, path := range strings.Split(string(listed), "\x00") {
-		tracked[path] = true
-	}
-	for _, file := range files {
-		if !tracked[file.PathKey] {
-			return storage.WorktreeDirty, nil
-		}
 	}
 	return storage.WorktreeClean, nil
 }

@@ -109,7 +109,7 @@ func locateModuleRoots(ctx context.Context, path string, source *git.SourceInfo)
 			}
 		}
 		if current != workspace && isGitRoot(current) {
-			currentVisible, err = git.ListVisiblePaths(ctx, current)
+			currentVisible, err = readVisible(ctx, current)
 			if err != nil {
 				return err
 			}
