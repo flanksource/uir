@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	clickytask "github.com/flanksource/clicky/task"
-	"github.com/flanksource/commons-db/dbtest"
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	"github.com/flanksource/uir/storage/taskruns"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -40,7 +40,7 @@ func sqliteOptions() storage.DBOptions {
 }
 
 func postgresOptions() storage.DBOptions {
-	return storage.DBOptions{DSN: dbtest.ForGinkgo(dbtest.Options{Name: "uir_task_runs"}).DSN(), Schema: "uir_task_runs"}
+	return storagetest.Postgres("uir_task_runs")
 }
 
 // finishedRun is a failed module-index run: one module published a snapshot, one failed, and the

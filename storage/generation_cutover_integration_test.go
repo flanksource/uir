@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/flanksource/commons-db/dbtest"
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -49,7 +49,7 @@ var _ = Describe("previous-generation module cutover", func() {
 		return storage.DBOptions{DSN: filepath.Join(GinkgoT().TempDir(), "generation.db")}
 	}
 	cutoverPostgres := func() storage.DBOptions {
-		return storage.DBOptions{DSN: dbtest.ForGinkgo(dbtest.Options{Name: "uir_generation_cutover"}).DSN(), Schema: "uir_generation_cutover"}
+		return storagetest.Empty("uir_generation_cutover")
 	}
 
 	DescribeTable("drops the uir_-prefixed module tables and keeps the base schema and unmanaged tables",

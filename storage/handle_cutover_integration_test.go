@@ -182,7 +182,7 @@ var _ = Describe("pre-handle generation cutover", func() {
 				"reopening a current database discards nothing")
 		},
 		Entry("SQLite", sqliteOptions("prehandle.db")),
-		Entry("PostgreSQL", postgresOptions("uir_prehandle_cutover")),
+		Entry("PostgreSQL", emptyPostgresOptions("uir_prehandle_cutover")),
 	)
 
 	DescribeTable("refuses the whole cutover when an unmanaged table references a discarded pre-handle table",
@@ -198,7 +198,7 @@ var _ = Describe("pre-handle generation cutover", func() {
 			Expect(legacy.Migrator().HasColumn("modules", "ordinal")).To(BeFalse(), "the refused cutover left the pre-handle schema unmigrated")
 		},
 		Entry("SQLite", sqliteOptions("prehandle-referenced.db")),
-		Entry("PostgreSQL", postgresOptions("uir_prehandle_refused")),
+		Entry("PostgreSQL", emptyPostgresOptions("uir_prehandle_refused")),
 	)
 
 	DescribeTable("refuses to open a pre-handle database read-only",
@@ -210,6 +210,6 @@ var _ = Describe("pre-handle generation cutover", func() {
 			Expect(err).To(MatchError(ContainSubstring("database predates compact symbol handles; open it read-write once or run uir reindex")))
 		},
 		Entry("SQLite", sqliteOptions("prehandle-readonly.db")),
-		Entry("PostgreSQL", postgresOptions("uir_prehandle_readonly")),
+		Entry("PostgreSQL", emptyPostgresOptions("uir_prehandle_readonly")),
 	)
 })

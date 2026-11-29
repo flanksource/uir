@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/flanksource/commons-db/dbtest"
 	"github.com/flanksource/commons-db/models"
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -103,7 +103,7 @@ var _ = Describe("connection HTTP API", func() {
 		},
 		Entry("SQLite", openCommandDatabase),
 		Entry("PostgreSQL", func(ctx context.Context) *gorm.DB {
-			database, err := storage.UirDB(ctx, storage.DBOptions{DSN: dbtest.ForGinkgo(dbtest.Options{Name: "uir_connections"}).DSN(), Schema: "uir_connections"})
+			database, err := storage.UirDB(ctx, storagetest.Postgres("uir_connections"))
 			Expect(err).ToNot(HaveOccurred())
 			DeferCleanup(func() {
 				sqlDB, err := database.DB()

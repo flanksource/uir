@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -66,6 +67,7 @@ var _ = Describe("external publication storage", func() {
 			Expect(database.Create(&storage.ModulePrimary{RootID: fixture.root.ID, LocationID: fixture.location.ID}).Error).To(Succeed())
 			Expect(database.Create(&storage.ModuleLocationHead{RootID: fixture.root.ID, LocationID: fixture.location.ID, SnapshotID: snapshot.ID, Version: 1}).Error).To(Succeed())
 			narrowChecks(database)
+			Expect(storagetest.ForgetMigratedSchema(ctx, database, config)).To(Succeed())
 			kept := []string{"modules", "locations", "primary_locations", "snapshots", "location_heads"}
 			before := rowCounts(database, kept)
 			closeStorageDB(database)

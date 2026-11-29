@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/flanksource/commons-db/dbtest"
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"gorm.io/gorm"
@@ -53,6 +53,7 @@ var _ = Describe("UirDB", func() {
 		Expect(database.Exec("DROP TABLE symbol_postings").Error).To(Succeed())
 		Expect(database.Exec(strings.Replace(tableSQL, current, "role IN (0, 1, 2)", 1)).Error).To(Succeed())
 		Expect(database.Exec(indexSQL).Error).To(Succeed())
+		Expect(storagetest.ForgetMigratedSchema(ctx, database, options)).To(Succeed())
 		sqlDB, err := database.DB()
 		Expect(err).To(Succeed())
 		Expect(sqlDB.Close()).To(Succeed())
@@ -64,7 +65,7 @@ var _ = Describe("UirDB", func() {
 	})
 
 	It("initializes PostgreSQL twice in the selected schema", func(ctx SpecContext) {
-		options := storage.DBOptions{DSN: dbtest.ForGinkgo(dbtest.Options{Name: "uir_storage"}).DSN(), Schema: "uir_storage"}
+		options := storagetest.Empty("uir_storage")
 		for range 2 {
 			database := openDB(ctx, options)
 			Expect(database.Dialector.Name()).To(Equal("postgres"))

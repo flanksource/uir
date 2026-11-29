@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/flanksource/commons-db/dbtest"
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -49,10 +49,16 @@ func sqliteOptions(file string) func() storage.DBOptions {
 	}
 }
 
+// postgresOptions opens a PostgreSQL database cloned with the UIR schema
+// already migrated.
 func postgresOptions(name string) func() storage.DBOptions {
-	return func() storage.DBOptions {
-		return storage.DBOptions{DSN: dbtest.ForGinkgo(dbtest.Options{Name: name}).DSN(), Schema: name}
-	}
+	return func() storage.DBOptions { return storagetest.Postgres(name) }
+}
+
+// emptyPostgresOptions opens an empty PostgreSQL database, for specs that
+// build an older layout before the schema is migrated over it.
+func emptyPostgresOptions(name string) func() storage.DBOptions {
+	return func() storage.DBOptions { return storagetest.Empty(name) }
 }
 
 type moduleFixture struct {

@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/flanksource/clicky"
-	"github.com/flanksource/commons-db/dbtest"
 	"github.com/flanksource/uir/query"
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	uiweb "github.com/flanksource/uir/web"
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
@@ -159,7 +159,7 @@ var _ = Describe("serve", func() {
 	})
 
 	It("reports the active PostgreSQL server, database, schema, and size", func(ctx SpecContext) {
-		database, err := storage.UirDB(ctx, storage.DBOptions{DSN: dbtest.ForGinkgo(dbtest.Options{Name: "uir_info"}).DSN(), Schema: "uir_info"})
+		database, err := storage.UirDB(ctx, storagetest.Empty("uir_info"))
 		Expect(err).To(Succeed())
 		DeferCleanup(func() {
 			connection, err := database.DB()

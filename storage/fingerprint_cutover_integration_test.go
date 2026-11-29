@@ -2,6 +2,7 @@ package storage_test
 
 import (
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"gorm.io/gorm"
@@ -32,6 +33,7 @@ var _ = Describe("two-layer fingerprint cutover", func() {
 			checkouts := newPreHandleCheckouts()
 			legacy := openDB(ctx, config)
 			downgradeToTwoLayer(legacy, checkouts)
+			Expect(storagetest.ForgetMigratedSchema(ctx, legacy, config)).To(Succeed())
 			Expect(rowCounts(legacy, h64aIndexTables)).To(HaveEach(Equal(int64(1))))
 
 			_, err := storage.OpenReadOnly(ctx, config)

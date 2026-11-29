@@ -2,6 +2,7 @@ package storage_test
 
 import (
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -66,6 +67,7 @@ var _ = Describe("document membership cutover", func() {
 			for _, statement := range preMembershipSQL[database.Name()] {
 				Expect(database.Exec(statement).Error).To(Succeed(), statement)
 			}
+			Expect(storagetest.ForgetMigratedSchema(ctx, database, config)).To(Succeed())
 			_, err := storage.OpenReadOnly(ctx, config)
 			Expect(err).To(MatchError(storage.ErrDocumentMembershipCutover))
 
