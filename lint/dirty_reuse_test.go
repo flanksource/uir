@@ -6,6 +6,7 @@ import (
 
 	rpchttp "github.com/flanksource/clicky/rpc/http"
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -36,7 +37,7 @@ var _ = Describe("Dirty checkout lint reuse", func() {
 		}
 		before := sourceGit(ctx, root, "status", "--porcelain")
 		Expect(before).NotTo(BeEmpty())
-		databaseOptions := storage.DBOptions{DSN: filepath.Join(GinkgoT().TempDir(), "lint.db")}
+		databaseOptions := storagetest.SQLite("lint.db")
 		database, err := storage.UirDB(ctx, databaseOptions)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() {

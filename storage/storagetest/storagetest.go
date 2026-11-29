@@ -1,7 +1,7 @@
 // Package storagetest hands Ginkgo specs isolated PostgreSQL databases cloned
-// from commons-db dbtest templates, so a test run creates two templates and
-// one short-lived clone per spec instead of migrating a fresh database each
-// time.
+// from commons-db dbtest templates, and SQLite files copied from a migrated
+// template file, so a test run migrates each template once and a spec gets a
+// clone or a copy instead of migrating a fresh database each time.
 //
 // Migrating an empty database applies every independent table as its own
 // checked unit, which costs seconds per database. Postgres clones a template
@@ -21,9 +21,13 @@ import (
 
 // Postgres returns an isolated database, named after name, that already holds
 // the UIR schema in public. Every spec shares the one migrated template:
-// isolation comes from the clone, not from a schema per spec.
+// isolation comes from the clone, not from a schema per spec. The clone
+// matches the schema its template recorded, so the options skip drift
+// detection; a spec that changes the schema by hand and expects
+// storage.UirDB to repair it clears SkipDriftDetection.
 func Postgres(name string) storage.DBOptions {
-	return storage.DBOptions{DSN: dbtest.ForGinkgo(dbtest.Options{Name: name, Provisioner: migrated{}}).DSN()}
+	database := dbtest.ForGinkgo(dbtest.Options{Name: name, Provisioner: migrated{}})
+	return storage.DBOptions{DSN: database.DSN(), SkipDriftDetection: true}
 }
 
 // Empty returns an isolated empty database, named after name, whose UIR
@@ -35,13 +39,7 @@ func Empty(name string) storage.DBOptions {
 
 type migrated struct{}
 
-func (migrated) Fingerprint(context.Context) (string, error) {
-	migrations, err := storage.MigrationsFingerprint()
-	if err != nil {
-		return "", err
-	}
-	return "uir-migrated:" + migrations, nil
-}
+func (migrated) Fingerprint(context.Context) (string, error) { return templateKey() }
 
 func (migrated) PrepareTemplate(ctx context.Context, connection string) error {
 	database, err := storage.UirDB(ctx, storage.DBOptions{DSN: connection})

@@ -17,7 +17,7 @@ import (
 )
 
 func sqliteOptions() storage.DBOptions {
-	return storage.DBOptions{DSN: filepath.Join(GinkgoT().TempDir(), "diff.db")}
+	return storagetest.SQLite("diff.db")
 }
 
 func postgresOptions() storage.DBOptions {

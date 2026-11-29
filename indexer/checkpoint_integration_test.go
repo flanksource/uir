@@ -75,7 +75,41 @@ var _ = Describe("Index checkpoints", func() {
 		}
 	}, Entry("SQLite", indexerSQLiteOptions), Entry("PostgreSQL", indexerPostgresOptions))
 
-	DescribeTable("invalidates a cached request when inputs change", func(ctx SpecContext, change string) {
+	// checkpointChange changes one input of a cached request over the app and lib checkouts of a workspace.
+	type checkpointChange struct {
+		name  string
+		apply func(ctx SpecContext, engine *Indexer, workspace string, options *ModuleOptions)
+	}
+	// checkpointChanges apply in order to one indexed workspace. Every change but force leaves a request the
+	// next run caches again, so force, which never reuses, comes last.
+	checkpointChanges := []checkpointChange{
+		{"untracked addition", func(_ SpecContext, _ *Indexer, workspace string, _ *ModuleOptions) {
+			writeFile(filepath.Join(workspace, "app", "new.go"), "package app\nfunc Added() {}\n")
+		}},
+		{"dependency source", func(_ SpecContext, _ *Indexer, workspace string, _ *ModuleOptions) {
+			writeFile(filepath.Join(workspace, "lib", "main.go"), "package lib\nfunc Base() int { return 2 }\n")
+		}},
+		{"ignored workspace manifest", func(_ SpecContext, _ *Indexer, workspace string, _ *ModuleOptions) {
+			file := filepath.Join(workspace, "go.work")
+			content, err := os.ReadFile(file)
+			Expect(err).NotTo(HaveOccurred())
+			writeFile(file, string(content)+"\n// changed workspace\n")
+		}},
+		{"HEAD commit", func(ctx SpecContext, _ *Indexer, workspace string, _ *ModuleOptions) {
+			app := filepath.Join(workspace, "app")
+			writeFile(filepath.Join(app, "README.md"), "metadata\n")
+			commitPaths(ctx, app, "metadata", "README.md")
+		}},
+		{"saved snapshot head", func(ctx SpecContext, engine *Indexer, workspace string, _ *ModuleOptions) {
+			app := filepath.Join(workspace, "app")
+			_, err := engine.IndexModules(ctx, ModuleOptions{Path: app, ExactLocation: app, IncludeTests: true, Reason: storage.ReasonReindex})
+			Expect(err).NotTo(HaveOccurred())
+		}},
+		{"test selection", func(_ SpecContext, _ *Indexer, _ string, options *ModuleOptions) { options.IncludeTests = true }},
+		{"force", func(_ SpecContext, _ *Indexer, _ string, options *ModuleOptions) { options.Force = true }},
+	}
+
+	It("invalidates a cached request when an input changes, and caches the changed request again", func(ctx SpecContext) {
 		database := openIndexerDB(ctx, indexerSQLiteOptions())
 		workspace := canonicalTempDir()
 		writeCheckouts(ctx, workspace, map[string][2]string{
@@ -84,36 +118,17 @@ var _ = Describe("Index checkpoints", func() {
 		})
 		engine, err := New(database)
 		Expect(err).NotTo(HaveOccurred())
-		app, library := filepath.Join(workspace, "app"), filepath.Join(workspace, "lib")
-		request := checkpointTestRequest{engine, ModuleOptions{Path: app, Reason: storage.ReasonReindex}}
+		request := checkpointTestRequest{engine, ModuleOptions{Path: filepath.Join(workspace, "app"), Reason: storage.ReasonReindex}}
 		checkpointTestRun(ctx, request)
-		_, warm := checkpointTestRun(ctx, request)
-		calls, _ := warm.Counter("fingerprint-reuse", "calls")
-		Expect(calls).To(Equal(int64(1)))
-		switch change {
-		case "untracked":
-			writeFile(filepath.Join(app, "new.go"), "package app\nfunc Added() {}\n")
-		case "dependency":
-			writeFile(filepath.Join(library, "main.go"), "package lib\nfunc Base() int { return 2 }\n")
-		case "workspace":
-			file := filepath.Join(workspace, "go.work")
-			content, err := os.ReadFile(file)
-			Expect(err).NotTo(HaveOccurred())
-			writeFile(file, string(content)+"\n// changed workspace\n")
-		case "HEAD":
-			writeFile(filepath.Join(app, "README.md"), "metadata\n")
-			commitPaths(ctx, app, "metadata", "README.md")
-		case "force":
-			request.options.Force = true
-		case "tests":
-			request.options.IncludeTests = true
-		case "snapshot":
-			_, err := engine.IndexModules(ctx, ModuleOptions{Path: app, ExactLocation: app, IncludeTests: true, Reason: storage.ReasonReindex})
-			Expect(err).NotTo(HaveOccurred())
+		for _, change := range checkpointChanges {
+			By(change.name)
+			_, warm := checkpointTestRun(ctx, request)
+			reused, _ := warm.Counter("fingerprint-reuse", "calls")
+			Expect(reused).To(Equal(int64(1)), "before %s, the unchanged request is cached", change.name)
+			change.apply(ctx, engine, workspace, &request.options)
+			_, changed := checkpointTestRun(ctx, request)
+			discovered, _ := changed.Counter("discover", "calls")
+			Expect(discovered).To(BeNumerically(">", 0), "after %s, the request takes the normal indexing path", change.name)
 		}
-		_, changed := checkpointTestRun(ctx, request)
-		calls, _ = changed.Counter("discover", "calls")
-		Expect(calls).To(BeNumerically(">", 0), "changed inputs must take the normal indexing path")
-	}, Entry("untracked addition", "untracked"), Entry("dependency source", "dependency"), Entry("ignored workspace manifest", "workspace"),
-		Entry("HEAD commit", "HEAD"), Entry("force", "force"), Entry("test selection", "tests"), Entry("saved snapshot head", "snapshot"))
+	})
 })

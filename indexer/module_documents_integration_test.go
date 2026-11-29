@@ -15,7 +15,7 @@ import (
 )
 
 func indexerSQLiteOptions() storage.DBOptions {
-	return storage.DBOptions{DSN: filepath.Join(GinkgoT().TempDir(), "index.db")}
+	return storagetest.SQLite("index.db")
 }
 
 func indexerPostgresOptions() storage.DBOptions {

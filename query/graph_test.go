@@ -10,7 +10,6 @@ import (
 	"github.com/flanksource/uir/storage"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"gorm.io/gorm"
 )
 
 type calledAt struct {
@@ -64,17 +63,14 @@ var _ = Describe("the call graph of indexed modules", func() {
 		Expect(callers.Omitted.BeyondDepth).To(Equal(1), "Top calls Entry from beyond the depth")
 	}, Entry("SQLite", "sqlite"), Entry("PostgreSQL", "postgres"))
 
-	Describe("over one indexed checkout", func() {
+	Describe("over one indexed checkout", Ordered, func() {
 		var (
-			database *gorm.DB
 			pipeline *query.Pipeline
 			scope    query.ModuleScopeOptions
-			checkout string
 		)
 
-		BeforeEach(func(ctx SpecContext) {
-			database = openQueryDatabase(ctx, "sqlite")
-			pipeline, scope, checkout = flowPipeline(ctx, database)
+		BeforeAll(func(ctx SpecContext) {
+			pipeline, scope, _ = flowPipeline(ctx, openQueryDatabase(ctx, "sqlite"))
 		})
 
 		It("puts the guards of each construct on the call site it guards", func(ctx SpecContext) {
@@ -243,19 +239,21 @@ var _ = Describe("the call graph of indexed modules", func() {
 			Entry("an unindexed symbol name", query.GraphOptions{Selector: flowModule + ".Missing"}, "matched no indexed symbols"),
 			Entry("an unknown symbol id", query.GraphOptions{Symbol: "0123456789abcdef"}, "matched no indexed symbols"),
 		)
+	})
 
-		It("keeps the calls of a source it can no longer read, without guards, and names the file", func(ctx SpecContext) {
-			Expect(os.WriteFile(filepath.Join(checkout, flowPath), []byte(flowSource+"\n// edited after indexing\n"), 0o644)).To(Succeed())
-			Expect(database.Where("1 = 1").Delete(&storage.SourceBlob{}).Error).To(Succeed())
+	It("keeps the calls of a source it can no longer read, without guards, and names the file", func(ctx SpecContext) {
+		database := openQueryDatabase(ctx, "sqlite")
+		pipeline, scope, checkout := flowPipeline(ctx, database)
+		Expect(os.WriteFile(filepath.Join(checkout, flowPath), []byte(flowSource+"\n// edited after indexing\n"), 0o644)).To(Succeed())
+		Expect(database.Where("1 = 1").Delete(&storage.SourceBlob{}).Error).To(Succeed())
 
-			result := callGraph(ctx, pipeline, query.GraphOptions{Selector: process, Direction: graph.DirectionCallees, Depth: 1, Scope: scope})
-			Expect(result.Omitted.UnreadableSource).To(Equal([]string{flowPath}))
-			Expect(edgeBetween(result, "Process", "charge", uir.RelationshipTypeCall).Sites).To(Equal([]graph.Site{{
-				Path: flowPath, Line: flowLine("charge(order)\n\t} else"), Column: 3, Text: "charge",
-			}}))
-			Expect(result.Edges).To(HaveLen(14), "every call but the excluded one to errors.New")
-			Expect(result.Stages).To(ContainElement(And(HaveField("Name", "guards"), HaveField("Value", ContainSubstring(flowPath)))))
-		})
+		result := callGraph(ctx, pipeline, query.GraphOptions{Selector: process, Direction: graph.DirectionCallees, Depth: 1, Scope: scope})
+		Expect(result.Omitted.UnreadableSource).To(Equal([]string{flowPath}))
+		Expect(edgeBetween(result, "Process", "charge", uir.RelationshipTypeCall).Sites).To(Equal([]graph.Site{{
+			Path: flowPath, Line: flowLine("charge(order)\n\t} else"), Column: 3, Text: "charge",
+		}}))
+		Expect(result.Edges).To(HaveLen(14), "every call but the excluded one to errors.New")
+		Expect(result.Stages).To(ContainElement(And(HaveField("Name", "guards"), HaveField("Value", ContainSubstring(flowPath)))))
 	})
 })
 

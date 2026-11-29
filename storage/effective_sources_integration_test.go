@@ -55,6 +55,16 @@ func postgresOptions(name string) func() storage.DBOptions {
 	return func() storage.DBOptions { return storagetest.Postgres(name) }
 }
 
+// repairingPostgresOptions is postgresOptions for a spec that changes the
+// cloned schema by hand and expects the next storage.UirDB to repair it.
+func repairingPostgresOptions(name string) func() storage.DBOptions {
+	return func() storage.DBOptions {
+		options := storagetest.Postgres(name)
+		options.SkipDriftDetection = false
+		return options
+	}
+}
+
 // emptyPostgresOptions opens an empty PostgreSQL database, for specs that
 // build an older layout before the schema is migrated over it.
 func emptyPostgresOptions(name string) func() storage.DBOptions {

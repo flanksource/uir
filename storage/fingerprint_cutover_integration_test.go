@@ -52,6 +52,6 @@ var _ = Describe("two-layer fingerprint cutover", func() {
 				"reopening a layered database discards nothing")
 		},
 		Entry("SQLite", sqliteOptions("two-layer.db")),
-		Entry("PostgreSQL", postgresOptions("uir_two_layer_cutover")),
+		Entry("PostgreSQL", repairingPostgresOptions("uir_two_layer_cutover")),
 	)
 })

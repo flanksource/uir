@@ -73,13 +73,13 @@ func appWorkspace() string {
 	return filepath.Join(workspace, "app")
 }
 
-var _ = Describe("call graph package exclusions", func() {
+var _ = Describe("call graph package exclusions", Ordered, func() {
 	var (
 		pipeline *query.Pipeline
 		scope    query.ModuleScopeOptions
 	)
 
-	BeforeEach(func(ctx SpecContext) {
+	BeforeAll(func(ctx SpecContext) {
 		database := openQueryDatabase(ctx, "sqlite")
 		checkout := appWorkspace()
 		indexCheckout(ctx, database, checkout)

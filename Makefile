@@ -59,6 +59,10 @@ fixture-history: binary ## Build and diff the scripted 20-commit commons history
 	printf "HISTORY_DSN='%s'\nHISTORY_SCHEMA='%s'\n" '$(UIR_HISTORY_DSN)' '$(UIR_HISTORY_SCHEMA)' > .tmp/uir-history.env
 	HISTORY_DSN='$(UIR_HISTORY_DSN)' HISTORY_SCHEMA='$(UIR_HISTORY_SCHEMA)' gavel fixtures fixtures/bench/history.md $(GAVEL_FLAGS)
 
+.PHONY: fixture-index-cycle
+fixture-index-cycle: binary ## Benchmark opening a database and indexing one checkout cold, unchanged and changed (fixtures/bench/index-cycle.md)
+	gavel fixtures fixtures/bench/index-cycle.md --benchmark $(GAVEL_FLAGS)
+
 .PHONY: install
 install: web-build ## Build the UIR CLI with embedded browser assets into GOBIN
 	$(MAKE) binary LOCALBIN="$(INSTALLBIN)"
