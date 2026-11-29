@@ -13,6 +13,7 @@ import (
 
 	commonsdb "github.com/flanksource/commons-db/db"
 	commonsmigrate "github.com/flanksource/commons-db/migrate"
+	sqlglotmigrate "github.com/flanksource/sqlglot-go/database/migrate"
 	"gorm.io/gorm"
 )
 
@@ -21,6 +22,12 @@ const defaultSchema = "public"
 type DBOptions struct {
 	DSN    string
 	Schema string
+	// SkipDriftDetection trusts the schema the last migration recorded: an
+	// unchanged schema is not inspected again, so a change made to the
+	// database outside the migrations is not repaired. Only a database known
+	// to match its record, such as a clone of a freshly migrated template,
+	// should set it.
+	SkipDriftDetection bool
 }
 
 //go:embed migrations/04_module_roots.hcl migrations/05_source_deltas.hcl migrations/06_symbol_index.hcl migrations/07_symbol_handles.hcl migrations/08_snapshot_dependencies.hcl migrations/09_task_runs.hcl migrations/10_symbol_kinds.hcl migrations/11_history_prunes.hcl migrations/12_domain_catalog.hcl migrations/13_layered_fingerprints.hcl migrations/14_connections.hcl migrations/15_snapshot_sibling_shapes.hcl migrations/16_properties.hcl migrations/17_implements.hcl migrations/18_document_membership.hcl migrations/19_metrics.hcl migrations/20_index_checkpoints.hcl
@@ -49,7 +56,7 @@ func UirDB(ctx context.Context, options DBOptions) (*gorm.DB, error) {
 	if err := ping(ctx, database); err != nil {
 		return nil, err
 	}
-	if err := migrate(ctx, database, options.DSN, schema); err != nil {
+	if err := migrate(ctx, database, options, schema); err != nil {
 		return nil, errors.Join(err, closeDatabase(database))
 	}
 	return database, nil
@@ -72,7 +79,9 @@ func migrationsFingerprint(fsys fs.FS) (string, error) {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(hash, "%s\x00%d\x00", path, len(body))
+		if _, err := fmt.Fprintf(hash, "%s\x00%d\x00", path, len(body)); err != nil {
+			return err
+		}
 		_, err = hash.Write(body)
 		return err
 	})
@@ -82,7 +91,7 @@ func migrationsFingerprint(fsys fs.FS) (string, error) {
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-func migrate(ctx context.Context, database *gorm.DB, dsn, schema string) error {
+func migrate(ctx context.Context, database *gorm.DB, options DBOptions, schema string) error {
 	if err := discardStaleGeneration(ctx, database, schema); err != nil {
 		return err
 	}
@@ -96,8 +105,9 @@ func migrate(ctx context.Context, database *gorm.DB, dsn, schema string) error {
 		commonsmigrate.WithDir("migrations"),
 		commonsmigrate.WithName("uir"),
 		commonsmigrate.WithSchema(schema),
+		sqlglotmigrate.WithDetectDrift(!options.SkipDriftDetection),
 	}
-	if err := commonsmigrate.Apply(ctx, dsn, migrations, migrationOptions...); err != nil {
+	if err := commonsmigrate.Apply(ctx, options.DSN, migrations, migrationOptions...); err != nil {
 		return fmt.Errorf("migrate UIR schema: %w", err)
 	}
 	if err := seedBuiltinKinds(ctx, database); err != nil {

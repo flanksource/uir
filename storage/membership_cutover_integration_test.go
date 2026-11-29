@@ -103,6 +103,6 @@ var _ = Describe("document membership cutover", func() {
 			Expect(activeIDs(readOnly, trimmed)).To(Equal(activeIDs(openDB(ctx, config), trimmed)), "a reopened database runs no second cutover")
 		},
 		Entry("SQLite", sqliteOptions("pre-membership.db")),
-		Entry("PostgreSQL", postgresOptions("uir_membership_cutover")),
+		Entry("PostgreSQL", repairingPostgresOptions("uir_membership_cutover")),
 	)
 })

@@ -17,7 +17,7 @@ import (
 
 func openIndexerSQLite(ctx context.Context) *gorm.DB {
 	GinkgoHelper()
-	database, err := storage.UirDB(ctx, storage.DBOptions{DSN: filepath.Join(GinkgoT().TempDir(), "index.db")})
+	database, err := storage.UirDB(ctx, storagetest.SQLite("index.db"))
 	Expect(err).To(Succeed())
 	DeferCleanup(closeIndexerDB, database)
 	return database

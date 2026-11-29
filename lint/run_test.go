@@ -15,11 +15,11 @@ import (
 
 func lintDatabase(ctx context.Context, backend string) *gorm.DB {
 	GinkgoHelper()
-	dsn := filepath.Join(GinkgoT().TempDir(), "lint.db")
+	options := storagetest.SQLite("lint.db")
 	if backend == "postgres" {
-		dsn = storagetest.Postgres("uir_lint").DSN
+		options = storagetest.Postgres("uir_lint")
 	}
-	database, err := storage.UirDB(ctx, storage.DBOptions{DSN: dsn})
+	database, err := storage.UirDB(ctx, options)
 	Expect(err).NotTo(HaveOccurred())
 	DeferCleanup(func() {
 		sql, err := database.DB()

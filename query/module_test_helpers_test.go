@@ -34,9 +34,9 @@ func entitiesCheckout() string {
 
 func openQueryDatabase(ctx context.Context, backend string) *gorm.DB {
 	GinkgoHelper()
-	options := storage.DBOptions{DSN: filepath.Join(GinkgoT().TempDir(), "query.db")}
+	options := storagetest.SQLite("query.db")
 	if backend == "postgres" {
-		options.DSN = storagetest.Postgres("uir_query").DSN
+		options = storagetest.Postgres("uir_query")
 	}
 	database, err := storage.UirDB(ctx, options)
 	Expect(err).To(Succeed())
