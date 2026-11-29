@@ -11,8 +11,9 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
+
+	commonsgit "github.com/flanksource/commons-db/git"
 
 	"github.com/flanksource/uir/internal/progress"
 
@@ -41,11 +42,11 @@ var gitCommand = func(ctx context.Context, directory string, args ...string) *ex
 var blobID = regexp.MustCompile(`^[0-9a-f]{4,64}$`)
 
 func NewGitLocator(ctx context.Context, directory string) (*GitLocator, error) {
-	output, err := runGit(ctx, directory, "", "rev-parse", "--show-toplevel")
+	repository, err := commonsgit.Discover(ctx, commonsgit.DiscoverOptions{Path: directory})
 	if err != nil {
 		return nil, fmt.Errorf("a patch's blobs are read from the git repository holding %q: %w", directory, err)
 	}
-	return &GitLocator{toplevel: strings.TrimSpace(string(output)), modules: map[string]string{}}, nil
+	return &GitLocator{toplevel: repository.Root, modules: map[string]string{}}, nil
 }
 
 func runGit(ctx context.Context, directory, stdin string, args ...string) ([]byte, error) {
@@ -74,68 +75,39 @@ func (run gitRun) output(ctx context.Context, args ...string) ([]byte, error) {
 	return output, nil
 }
 
-// Read writes every request's id to one git cat-file --batch process and reads its answers in order. A
-// new side git does not have is read from the worktree; a missing old side is an error.
+// Read reads every request's blob through one git cat-file process, in order. A new side git does not
+// have is read from the worktree; a missing old side is an error.
 func (locator *GitLocator) Read(ctx context.Context, requests []BlobRequest) ([]Blob, error) {
 	if len(requests) == 0 {
 		return nil, nil
 	}
-	var input strings.Builder
-	for _, request := range requests {
+	ids := make([]string, len(requests))
+	for index, request := range requests {
 		if !blobID.MatchString(request.ID) || presentBlob(request.ID) == "" {
 			return nil, fmt.Errorf("%s side of %s: %q is not the id of a present blob", sideLabel(request), request.Path, request.ID)
 		}
-		input.WriteString(request.ID + "\n")
+		ids[index] = request.ID
 	}
-	output, err := runGit(ctx, locator.toplevel, input.String(), "cat-file", "--batch")
+	read, err := commonsgit.ReadLocalBlobs(ctx, commonsgit.LocalBlobsOptions{Directory: locator.toplevel, IDs: ids})
+	if errors.Is(err, commonsgit.ErrAmbiguousObject) {
+		return nil, fmt.Errorf("%w; produce the patch with --full-index", err)
+	}
 	if err != nil {
 		return nil, err
 	}
 	blobs := make([]Blob, len(requests))
 	var fallbacks []int
 	for index, request := range requests {
-		content, missing, err := nextBatchObject(&output, request)
 		switch {
-		case err != nil:
-			return nil, fmt.Errorf("%s side of %s: %w", sideLabel(request), request.Path, err)
-		case missing && !request.New:
+		case read[index].Missing && !request.New:
 			return nil, fmt.Errorf("old side of %s: blob %s is missing from the repository", request.Path, request.ID)
-		case missing:
+		case read[index].Missing:
 			fallbacks = append(fallbacks, index)
 		default:
-			blobs[index] = Blob{Content: content}
+			blobs[index] = Blob{Content: read[index].Content}
 		}
 	}
-	if len(output) > 0 {
-		return nil, fmt.Errorf("git cat-file --batch wrote %d bytes beyond the %d objects asked for", len(output), len(requests))
-	}
 	return blobs, locator.readWorktree(ctx, requests, fallbacks, blobs)
-}
-
-// nextBatchObject consumes one "<oid> <type> <size>\n<content>\n" or "<id> missing\n" answer.
-func nextBatchObject(output *[]byte, request BlobRequest) ([]byte, bool, error) {
-	header, rest, found := bytes.Cut(*output, []byte("\n"))
-	if !found {
-		return nil, false, fmt.Errorf("git cat-file --batch ended before answering for blob %s", request.ID)
-	}
-	fields := strings.Fields(string(header))
-	switch {
-	case len(fields) == 2 && fields[1] == "missing":
-		*output = rest
-		return nil, true, nil
-	case len(fields) == 2 && fields[1] == "ambiguous":
-		return nil, false, fmt.Errorf("blob id %s is ambiguous in the repository; produce the patch with --full-index", request.ID)
-	case len(fields) != 3:
-		return nil, false, fmt.Errorf("git cat-file --batch answered %q for blob %s", header, request.ID)
-	case fields[1] != "blob":
-		return nil, false, fmt.Errorf("%s names a %s, not a blob", request.ID, fields[1])
-	}
-	size, err := strconv.Atoi(fields[2])
-	if err != nil || size+1 > len(rest) || rest[size] != '\n' {
-		return nil, false, fmt.Errorf("git cat-file --batch answered %q for blob %s without its %s bytes", header, request.ID, fields[2])
-	}
-	*output = rest[size+1:]
-	return rest[:size], false, nil
 }
 
 // readWorktree reads the new sides git does not have from the worktree, and hashes them with one git
@@ -144,26 +116,19 @@ func (locator *GitLocator) readWorktree(ctx context.Context, requests []BlobRequ
 	if len(fallbacks) == 0 {
 		return nil
 	}
-	var paths strings.Builder
-	for _, index := range fallbacks {
+	paths := make([]string, len(fallbacks))
+	for position, index := range fallbacks {
 		request := requests[index]
-		if strings.ContainsAny(request.Path, "\n\r") {
-			return fmt.Errorf("worktree file %q cannot be hashed: its path holds a line break", request.Path)
-		}
 		content, err := os.ReadFile(filepath.Join(locator.toplevel, filepath.FromSlash(request.Path)))
 		if err != nil {
 			return fmt.Errorf("blob %s of %s is not in the repository, and its worktree file cannot be read: %w", request.ID, request.Path, err)
 		}
 		blobs[index] = Blob{Content: content, Worktree: true}
-		paths.WriteString(request.Path + "\n")
+		paths[position] = request.Path
 	}
-	output, err := runGit(ctx, locator.toplevel, paths.String(), "hash-object", "--stdin-paths")
+	hashes, err := commonsgit.HashLocalFiles(ctx, commonsgit.LocalFilesHashOptions{Directory: locator.toplevel, Paths: paths})
 	if err != nil {
 		return err
-	}
-	hashes := strings.Fields(string(output))
-	if len(hashes) != len(fallbacks) {
-		return fmt.Errorf("git hash-object answered %d hashes for %d worktree files", len(hashes), len(fallbacks))
 	}
 	for position, index := range fallbacks {
 		if request := requests[index]; !strings.HasPrefix(hashes[position], request.ID) {

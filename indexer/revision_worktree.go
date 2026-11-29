@@ -1,15 +1,14 @@
 package indexer
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"time"
+
+	"github.com/flanksource/commons-db/git"
 
 	"github.com/flanksource/uir/storage"
 	"golang.org/x/mod/modfile"
@@ -66,20 +65,16 @@ type revisionCheckout struct {
 
 // checkoutRevision resolves options.Commit in the checkout's repository and adds its scratch worktree.
 func checkoutRevision(ctx context.Context, options RevisionOptions) (revisionCheckout, error) {
-	top, err := revisionGit(ctx, options.Checkout, "rev-parse", "--show-toplevel")
+	revision, err := git.ResolveLocalRevision(ctx, git.LocalRevisionOptions{Directory: options.Checkout, Revision: options.Commit})
 	if err != nil {
 		return revisionCheckout{}, err
 	}
-	commit, err := revisionGit(ctx, options.Checkout, "rev-parse", "--verify", "--quiet", "--end-of-options", options.Commit+"^{commit}")
-	if err != nil {
-		return revisionCheckout{}, err
+	relative := filepath.FromSlash(revision.Prefix)
+	if relative == "" {
+		relative = "."
 	}
-	relative, err := filepath.Rel(top, options.Checkout)
-	if err != nil {
-		return revisionCheckout{}, fmt.Errorf("locate module within checkout: %w", err)
-	}
-	scratch, err := revisionWorktree(ctx, revisionWorktreeOptions{Repository: top, Commit: commit, Directory: options.ScratchDirectory})
-	return revisionCheckout{commit: commit, relative: relative, scratch: scratch}, err
+	scratch, err := revisionWorktree(ctx, revisionWorktreeOptions{Repository: revision.Root, Commit: revision.Commit, Directory: options.ScratchDirectory})
+	return revisionCheckout{commit: revision.Commit, relative: relative, scratch: scratch}, err
 }
 
 // discoverRevisionRoot discovers the module options names in the checked-out commit as a historical
@@ -224,7 +219,7 @@ func revisionWorktree(ctx context.Context, options revisionWorktreeOptions) (rev
 		}
 		return os.RemoveAll(scratch)
 	}
-	if _, err := revisionGit(ctx, options.Repository, "worktree", "add", "--detach", prepared.worktree, options.Commit); err != nil {
+	if err := git.AddLocalWorktree(ctx, git.LocalWorktreeOptions{Repository: options.Repository, Path: prepared.worktree, Commit: options.Commit}); err != nil {
 		return revisionScratch{}, errors.Join(err, prepared.cleanup())
 	}
 	return prepared, nil
@@ -233,26 +228,5 @@ func revisionWorktree(ctx context.Context, options revisionWorktreeOptions) (rev
 func removeRevisionWorktree(repository, worktree string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	listed, err := revisionGit(ctx, repository, "worktree", "list", "--porcelain", "-z")
-	if err != nil {
-		return err
-	}
-	for _, field := range strings.Split(listed, "\x00") {
-		if field == "worktree "+worktree {
-			_, err := revisionGit(ctx, repository, "worktree", "remove", "--force", "--force", "--", worktree)
-			return err
-		}
-	}
-	return nil
-}
-
-func revisionGit(ctx context.Context, directory string, args ...string) (string, error) {
-	command := exec.CommandContext(ctx, "git", append([]string{"-C", directory}, args...)...)
-	var stderr bytes.Buffer
-	command.Stderr = &stderr
-	output, err := command.Output()
-	if err != nil {
-		return "", fmt.Errorf("git %s in %q: %w: %s", strings.Join(args, " "), directory, err, strings.TrimSpace(stderr.String()))
-	}
-	return strings.TrimSpace(string(output)), nil
+	return git.RemoveLocalWorktree(ctx, git.LocalWorktreeOptions{Repository: repository, Path: worktree})
 }
