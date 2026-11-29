@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/flanksource/commons-db/dbtest"
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -19,7 +19,7 @@ func indexerSQLiteOptions() storage.DBOptions {
 }
 
 func indexerPostgresOptions() storage.DBOptions {
-	return storage.DBOptions{DSN: dbtest.ForGinkgo(dbtest.Options{Name: "uir_indexer_documents"}).DSN(), Schema: "uir_indexer_documents"}
+	return storagetest.Postgres("uir_indexer_documents")
 }
 
 func openIndexerDB(ctx context.Context, options storage.DBOptions) *gorm.DB {

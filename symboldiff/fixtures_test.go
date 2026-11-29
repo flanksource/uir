@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/flanksource/commons-db/dbtest"
 	"github.com/flanksource/uir/indexer"
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"gorm.io/gorm"
@@ -21,7 +21,7 @@ func sqliteOptions() storage.DBOptions {
 }
 
 func postgresOptions() storage.DBOptions {
-	return storage.DBOptions{DSN: dbtest.ForGinkgo(dbtest.Options{Name: "uir_symboldiff"}).DSN(), Schema: "uir_symboldiff"}
+	return storagetest.Postgres("uir_symboldiff")
 }
 
 func openDatabase(ctx context.Context, options storage.DBOptions) *gorm.DB {

@@ -3,9 +3,12 @@ package storage
 
 import (
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 
 	commonsdb "github.com/flanksource/commons-db/db"
@@ -50,6 +53,33 @@ func UirDB(ctx context.Context, options DBOptions) (*gorm.DB, error) {
 		return nil, errors.Join(err, closeDatabase(database))
 	}
 	return database, nil
+}
+
+// MigrationsFingerprint identifies the embedded schema migrations by their
+// names and content, so a database migrated from one set can be reused while
+// the set is unchanged.
+func MigrationsFingerprint() (string, error) {
+	return migrationsFingerprint(migrations)
+}
+
+func migrationsFingerprint(fsys fs.FS) (string, error) {
+	hash := sha256.New()
+	err := fs.WalkDir(fsys, "migrations", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		body, err := fs.ReadFile(fsys, path)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(hash, "%s\x00%d\x00", path, len(body))
+		_, err = hash.Write(body)
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("fingerprint UIR migrations: %w", err)
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
 func migrate(ctx context.Context, database *gorm.DB, dsn, schema string) error {

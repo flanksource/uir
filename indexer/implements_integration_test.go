@@ -5,8 +5,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/flanksource/commons-db/dbtest"
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -40,7 +40,7 @@ func writeChainModule(workspace string) {
 }
 
 func implementsPostgresOptions() storage.DBOptions {
-	return storage.DBOptions{DSN: dbtest.ForGinkgo(dbtest.Options{Name: "uir_indexer_implements"}).DSN(), Schema: "uir_indexer_implements"}
+	return storagetest.Postgres("uir_indexer_implements")
 }
 
 // effectiveImplements is a snapshot's implements facts as "package.Type package.Interface", resolved

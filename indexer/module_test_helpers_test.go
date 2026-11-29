@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/flanksource/commons-db/dbtest"
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"gorm.io/gorm"
@@ -25,7 +25,7 @@ func openIndexerSQLite(ctx context.Context) *gorm.DB {
 
 func openIndexerPostgres(ctx context.Context) *gorm.DB {
 	GinkgoHelper()
-	database, err := storage.UirDB(ctx, storage.DBOptions{DSN: dbtest.ForGinkgo(dbtest.Options{Name: "uir_indexer"}).DSN(), Schema: "uir_indexer"})
+	database, err := storage.UirDB(ctx, storagetest.Postgres("uir_indexer"))
 	Expect(err).To(Succeed())
 	DeferCleanup(closeIndexerDB, database)
 	return database

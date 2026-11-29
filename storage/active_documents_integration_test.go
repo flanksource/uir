@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/flanksource/commons-db/dbtest"
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -96,7 +96,7 @@ var _ = Describe("active document membership", func() {
 			return storage.DBOptions{DSN: filepath.Join(GinkgoT().TempDir(), "membership.db")}
 		}),
 		Entry("PostgreSQL", func() storage.DBOptions {
-			return storage.DBOptions{DSN: dbtest.ForGinkgo(dbtest.Options{Name: "uir_membership"}).DSN(), Schema: "uir_membership"}
+			return storagetest.Postgres("uir_membership")
 		}),
 	)
 })

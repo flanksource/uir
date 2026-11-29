@@ -5,9 +5,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/flanksource/commons-db/dbtest"
 	"github.com/flanksource/uir/indexer"
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"gorm.io/gorm"
@@ -17,7 +17,7 @@ func lintDatabase(ctx context.Context, backend string) *gorm.DB {
 	GinkgoHelper()
 	dsn := filepath.Join(GinkgoT().TempDir(), "lint.db")
 	if backend == "postgres" {
-		dsn = dbtest.ForGinkgo(dbtest.Options{Name: "uir_lint"}).DSN()
+		dsn = storagetest.Postgres("uir_lint").DSN
 	}
 	database, err := storage.UirDB(ctx, storage.DBOptions{DSN: dsn})
 	Expect(err).NotTo(HaveOccurred())

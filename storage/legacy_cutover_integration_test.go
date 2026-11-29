@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/flanksource/commons-db/dbtest"
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -48,7 +48,7 @@ var _ = Describe("legacy project cutover", func() {
 			return storage.DBOptions{DSN: filepath.Join(GinkgoT().TempDir(), "cutover.db")}
 		}),
 		Entry("PostgreSQL", func() storage.DBOptions {
-			return storage.DBOptions{DSN: dbtest.ForGinkgo(dbtest.Options{Name: "uir_legacy_cutover"}).DSN(), Schema: "uir_legacy_cutover"}
+			return storagetest.Empty("uir_legacy_cutover")
 		}),
 	)
 
