@@ -107,7 +107,7 @@ func discoverRevisionRoot(ctx context.Context, checkout revisionCheckout, option
 // whose go.mod drops local replacements, written to manifests.
 func historicalRoot(ctx context.Context, root discoveredRoot, options RevisionOptions, manifests string) (discoveredRoot, error) {
 	var err error
-	root.WorktreeState, err = worktreeState(ctx, root.LocalPath, root.GitCommit, root.Files)
+	root.WorktreeState, err = worktreeState(ctx, root.LocalPath, root.GitCommit)
 	if err != nil {
 		return root, err
 	}

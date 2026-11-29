@@ -300,8 +300,8 @@ github.com/flanksource/clicky/valkey v1.21.101 h1:VSZ2PnR4yO5yWPq+S2t6IkoYYIEVoi
 github.com/flanksource/clicky/valkey v1.21.101/go.mod h1:3ySF9LObD4xmRyg2gh+hsP4tCzZiq7j1USqOOYq1VmA=
 github.com/flanksource/commons v1.65.0 h1:dQ58sPeE09fJEFb+suQzcR5L3C059PshbZvYt7nmgWc=
 github.com/flanksource/commons v1.65.0/go.mod h1:4VgDi5b1qw6nTvpF9OQciwudvEpnQCa7HzHt6yasGgs=
-github.com/flanksource/commons-db v0.1.93 h1:l7jh2IK7tlqOvQb7NSKNJaMcUvGv+LqAJgOmlc4wnsU=
-github.com/flanksource/commons-db v0.1.93/go.mod h1:OdtzeQAzMJxbLx9jH7GhvyB6+dCdIaMyiDZz5MixZRc=
+github.com/flanksource/commons-db v0.1.94-0.20261129114520-b355414e173d h1:vje46fCWejrwnon4/jZ7gUViq6SkCytXdl2PayHtaEM=
+github.com/flanksource/commons-db v0.1.94-0.20261129114520-b355414e173d/go.mod h1:OdtzeQAzMJxbLx9jH7GhvyB6+dCdIaMyiDZz5MixZRc=
 github.com/flanksource/commons-db/cmd/query v0.1.93 h1:h3H9l4TrvOExTeuCGKXEW3afdw4JwHl+a/G5nU1jIG8=
 github.com/flanksource/commons-db/cmd/query v0.1.93/go.mod h1:hCIfPIy7s3YIjm+Qt+9moAe4XALeIVpa9HnwR4vPSSk=
 github.com/flanksource/commons-db/recordstore v0.1.93 h1:J4M9kv0V1sBPrhvuwSSYIoxQ1wZw7ISEAxYRzNr7x0Q=
