@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flanksource/commons-db/git"
+
 	"github.com/flanksource/clicky"
 	"github.com/flanksource/uir/indexer"
 	"github.com/flanksource/uir/storage"
@@ -296,60 +298,25 @@ func indexDirtyRun(ctx context.Context, database *gorm.DB, root storage.ModuleRo
 // uncommitted and untracked, non-ignored files and without resultsFile. The hash is written through a
 // temporary index, so the checkout's own index and working tree are untouched.
 func ranOn(ctx context.Context, checkout, resultsFile string, run testruns.Run) (string, error) {
-	git := func(environment []string, args ...string) (string, error) {
-		command := exec.CommandContext(ctx, "git", append([]string{"-C", checkout}, args...)...)
-		command.Env = append(os.Environ(), environment...)
-		var stderr strings.Builder
-		command.Stderr = &stderr
-		output, err := command.Output()
-		if err != nil {
-			return "", fmt.Errorf("git %s in %s: %w: %s", strings.Join(args, " "), checkout, err, strings.TrimSpace(stderr.String()))
-		}
-		return strings.TrimSpace(string(output)), nil
-	}
-	head, err := git(nil, "rev-parse", "--verify", "HEAD^{commit}")
+	head, err := git.ResolveLocalRevision(ctx, git.LocalRevisionOptions{Directory: checkout, Revision: "HEAD"})
 	if err != nil {
 		return "", err
 	}
-	if head != run.GitCommit {
-		return fmt.Sprintf("HEAD is %s, not %s", head, run.GitCommit), nil
+	if head.Commit != run.GitCommit {
+		return fmt.Sprintf("HEAD is %s, not %s", head.Commit, run.GitCommit), nil
 	}
-	top, err := git(nil, "rev-parse", "--show-toplevel")
+	// The producer's generated results keep their HEAD entry: they must not enter the tree's identity.
+	var keep []string
+	if relative, err := filepath.Rel(head.Root, resultsFile); err == nil && filepath.IsLocal(relative) {
+		keep = []string{filepath.ToSlash(relative)}
+	}
+	trees, err := git.LocalWorktreeTree(ctx, git.LocalWorktreeTreeOptions{Directory: head.Root, Keep: keep})
 	if err != nil {
 		return "", err
 	}
-	scratch, err := os.MkdirTemp("", "uir-tree-")
-	if err != nil {
-		return "", fmt.Errorf("create a temporary index: %w", err)
-	}
-	defer func() { _ = os.RemoveAll(scratch) }()
-	index := []string{"GIT_INDEX_FILE=" + filepath.Join(scratch, "index")}
-	resultsRelative := ""
-	if relative, err := filepath.Rel(top, resultsFile); err == nil && filepath.IsLocal(relative) {
-		resultsRelative = filepath.ToSlash(relative)
-	}
-	if _, err := git(index, "read-tree", "HEAD"); err != nil {
-		return "", err
-	}
-	if _, err := git(index, "add", "-A", "--", ":/"); err != nil {
-		return "", err
-	}
-	if resultsRelative != "" {
-		// Restore the producer's generated results to HEAD after adding the checkout. An exclusion
-		// pathspec makes git add reject an ignored results file even though it must not enter identity.
-		if _, err := git(index, "reset", "-q", "HEAD", "--", resultsRelative); err != nil {
-			return "", err
-		}
-	}
-	tree, err := git(index, "write-tree")
-	if err != nil {
-		return "", err
-	}
-	expected := run.GitTree
+	tree, expected := trees.Worktree, run.GitTree
 	if !run.Dirty {
-		if expected, err = git(nil, "rev-parse", "HEAD^{tree}"); err != nil {
-			return "", err
-		}
+		expected = trees.Head
 	}
 	if tree != expected {
 		if run.Dirty {
@@ -376,7 +343,7 @@ func indexCommit(ctx context.Context, database *gorm.DB, root storage.ModuleRoot
 		return uuid.Nil, err
 	}
 	for _, checkout := range paths {
-		if exec.CommandContext(ctx, "git", "-C", checkout, "cat-file", "-e", commit+"^{commit}").Run() != nil {
+		if _, err := git.ResolveLocalRevision(ctx, git.LocalRevisionOptions{Directory: checkout, Revision: commit}); err != nil {
 			continue
 		}
 		engine, err := indexer.New(database)

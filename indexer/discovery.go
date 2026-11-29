@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -170,23 +172,28 @@ func workspaceManifestDirty(ctx context.Context, directory, commit, workFile str
 	if err != nil {
 		return false, fmt.Errorf("find Git root for workspace of %q: %w", directory, err)
 	}
+	manifests := map[string]string{}
 	for _, candidate := range []string{workFile, workFile + ".sum"} {
 		relative, err := filepath.Rel(checkout.Root, candidate)
 		if err != nil || !filepath.IsLocal(relative) {
 			return true, nil
 		}
+		manifests[candidate] = filepath.ToSlash(relative)
+	}
+	committed, err := git.ReadLocalFiles(ctx, git.LocalFilesOptions{Root: checkout.Root, Commit: commit, Files: slices.Collect(maps.Values(manifests))})
+	if err != nil {
+		return false, fmt.Errorf("read workspace manifests of %q at %s: %w", directory, commit, err)
+	}
+	for candidate, relative := range manifests {
 		current, err := os.ReadFile(candidate)
 		if err != nil && !os.IsNotExist(err) {
 			return false, fmt.Errorf("read workspace manifest %q: %w", candidate, err)
 		}
-		committed, gitErr := git.ReadCommittedFile(ctx, git.CommittedFileOptions{Directory: checkout.Root, Commit: commit, Path: filepath.ToSlash(relative)})
-		if gitErr != nil && !errors.Is(gitErr, fs.ErrNotExist) {
-			return false, fmt.Errorf("read workspace manifest %q at %s: %w", candidate, commit, gitErr)
-		}
-		if gitErr != nil && os.IsNotExist(err) {
+		file, tracked := committed[relative]
+		if !tracked && os.IsNotExist(err) {
 			continue
 		}
-		if gitErr != nil || os.IsNotExist(err) || !bytes.Equal(current, committed) {
+		if !tracked || os.IsNotExist(err) || !bytes.Equal(current, file.Content) {
 			return true, nil
 		}
 	}
