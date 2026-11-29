@@ -53,7 +53,6 @@ var _ = Describe("UirDB", func() {
 		Expect(database.Exec("DROP TABLE symbol_postings").Error).To(Succeed())
 		Expect(database.Exec(strings.Replace(tableSQL, current, "role IN (0, 1, 2)", 1)).Error).To(Succeed())
 		Expect(database.Exec(indexSQL).Error).To(Succeed())
-		Expect(storagetest.ForgetMigratedSchema(ctx, database, options)).To(Succeed())
 		sqlDB, err := database.DB()
 		Expect(err).To(Succeed())
 		Expect(sqlDB.Close()).To(Succeed())

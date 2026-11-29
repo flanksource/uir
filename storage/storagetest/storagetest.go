@@ -16,9 +16,7 @@ import (
 	"context"
 
 	"github.com/flanksource/commons-db/dbtest"
-	"github.com/flanksource/sqlglot-go/database/migrate"
 	"github.com/flanksource/uir/storage"
-	"gorm.io/gorm"
 )
 
 // Postgres returns an isolated database, named after name, that already holds
@@ -33,23 +31,6 @@ func Postgres(name string) storage.DBOptions {
 // there before storage.UirDB migrates it, or that check a non-default schema.
 func Empty(name string) storage.DBOptions {
 	return storage.DBOptions{DSN: dbtest.ForGinkgo(dbtest.Options{Name: name, Provisioner: empty{}}).DSN(), Schema: name}
-}
-
-// ForgetMigratedSchema clears the desired-schema hash storage.UirDB recorded,
-// so the next storage.UirDB inspects and plans the live tables as it does for
-// a database an older UIR build wrote. An unchanged schema is otherwise
-// skipped without inspection, so a spec that rewrites the tables by hand to an
-// older layout calls this before reopening the database.
-func ForgetMigratedSchema(ctx context.Context, database *gorm.DB, options storage.DBOptions) error {
-	sqlDB, err := database.DB()
-	if err != nil {
-		return err
-	}
-	schema := options.Schema
-	if schema == "" {
-		schema = "public"
-	}
-	return migrate.ForgetRecordedSchemas(ctx, sqlDB, database.Dialector.Name(), []string{schema})
 }
 
 type migrated struct{}

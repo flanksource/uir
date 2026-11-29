@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/flanksource/uir/storage"
-	"github.com/flanksource/uir/storage/storagetest"
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -30,7 +29,6 @@ var _ = Describe("Source revision Git path migration", func() {
 		Expect(database.Exec(`DROP INDEX "` + key + `"`).Error).To(Succeed())
 		Expect(database.Exec(`ALTER TABLE source_revisions DROP COLUMN git_path`).Error).To(Succeed())
 		Expect(database.Exec(`CREATE UNIQUE INDEX "` + key + `" ON source_revisions(root_id, path_key, content_hash, package_path)`).Error).To(Succeed())
-		Expect(storagetest.ForgetMigratedSchema(ctx, database, options)).To(Succeed())
 		Expect(connection.Close()).To(Succeed())
 		upgraded := openDB(ctx, options)
 		var stored storage.SourceRevision
