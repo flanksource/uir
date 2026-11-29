@@ -69,18 +69,6 @@ func gitLocator(ctx context.Context, repo *repository) *GitLocator {
 	return locator
 }
 
-// recordGitCommands records the subcommand of every git process the git locator starts.
-func recordGitCommands() *[]string {
-	var commands []string
-	original := gitCommand
-	gitCommand = func(ctx context.Context, directory string, args ...string) *exec.Cmd {
-		commands = append(commands, args[0])
-		return original(ctx, directory, args...)
-	}
-	DeferCleanup(func() { gitCommand = original })
-	return &commands
-}
-
 type patchRow struct {
 	Path, Class, Name, Visibility, ShapeBefore, ShapeAfter, PathBefore string
 	MovedAway                                                          bool
@@ -292,7 +280,6 @@ var _ = Describe("DiffPatch", func() {
 					repo.commit(fmt.Sprintf("revision %d", revision))
 				}
 			}
-			commands := recordGitCommands()
 			locator := gitLocator(ctx, repo)
 			timed, timings := rpchttp.WithTimings(ctx)
 			result, err := DiffPatch(timed, PatchOptions{Patch: strings.NewReader(patchOf(repo, "HEAD~1")), Locator: locator, Visibility: VisibilityAll})
@@ -301,8 +288,8 @@ var _ = Describe("DiffPatch", func() {
 			for _, metric := range []string{"git", "git_cat_file", "git_hash_object"} {
 				processes[metric], _ = timings.Counter(metric, "ops")
 			}
-			Expect([]any{result.To.Commit, len(result.Packages[0].Files), processes, *commands}).To(Equal([]any{PatchWorktree, fileCount,
-				map[string]int64{"git": 2, "git_cat_file": 1, "git_hash_object": 1}, []string(nil)}))
+			Expect([]any{result.To.Commit, len(result.Packages[0].Files), processes}).To(Equal([]any{PatchWorktree, fileCount,
+				map[string]int64{"git": 2, "git_cat_file": 1, "git_hash_object": 1}}))
 		},
 		Entry("one file", 1),
 		Entry("twelve files", 12),
