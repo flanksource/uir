@@ -3,12 +3,13 @@ package symboldiff
 import (
 	"bytes"
 	"context"
-	. "github.com/onsi/ginkgo/v2"
-	. "github.com/onsi/gomega"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 )
 
 var _ = Describe("filtered patch output", func() {

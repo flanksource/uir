@@ -2,11 +2,14 @@ package symboldiff
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	commonsgit "github.com/flanksource/commons-db/git"
 
 	"github.com/flanksource/uir/storage"
 	"gorm.io/gorm"
@@ -71,18 +74,14 @@ func DiffCommit(ctx context.Context, database *gorm.DB, options CommitOptions) (
 	if err != nil {
 		return Result{}, err
 	}
-	output, err := git(ctx, checkout, "rev-list", "--parents", "-n", "1", commit)
+	parents, err := commonsgit.LocalParents(ctx, commonsgit.LocalRevisionOptions{Directory: checkout, Revision: commit})
 	if err != nil {
 		return Result{}, err
 	}
-	parents := strings.Fields(string(output))
-	if len(parents) == 0 || parents[0] != commit {
-		return Result{}, fmt.Errorf("git returned no parent record for commit %s", commit)
-	}
-	if len(parents) == 1 {
+	if len(parents) == 0 {
 		return Result{}, fmt.Errorf("commit %s has no parent to compare", commit)
 	}
-	return Diff(ctx, database, Options{RootKey: options.RootKey, Revisions: []string{parents[1], commit},
+	return Diff(ctx, database, Options{RootKey: options.RootKey, Revisions: []string{parents[0], commit},
 		Visibility: options.Visibility, ChangeTypes: options.ChangeTypes, Stat: options.Stat, AutoIndex: true, IncludeTests: options.IncludeTests, TaskContext: options.TaskContext})
 }
 
@@ -155,70 +154,53 @@ func markIndexedCommits(ctx context.Context, database *gorm.DB, checkout storage
 }
 
 func listBranches(ctx context.Context, checkout string) ([]GitRef, error) {
-	output, err := git(ctx, checkout, "for-each-ref", "--format=%(refname:short)%00%(objectname)", "refs/heads", "refs/remotes")
+	refs, err := commonsgit.LocalBranches(ctx, checkout)
 	if err != nil {
 		return nil, err
 	}
-	branches := []GitRef{}
-	for _, line := range strings.Split(strings.TrimSpace(string(output)), "\n") {
-		if line == "" {
-			continue
-		}
-		name, commit, found := strings.Cut(line, "\x00")
-		if !found {
-			return nil, fmt.Errorf("invalid git branch row %q", line)
-		}
-		if !strings.HasSuffix(name, "/HEAD") {
-			branches = append(branches, GitRef{Name: name, Commit: commit})
-		}
+	branches := make([]GitRef, len(refs))
+	for index, ref := range refs {
+		branches[index] = GitRef{Name: ref.Name, Commit: ref.SHA}
 	}
 	return branches, nil
 }
 
+// authoredAtLayout is git's strict ISO 8601 author date (%aI), which writes UTC as +00:00.
+const authoredAtLayout = "2006-01-02T15:04:05-07:00"
+
 func listCommits(ctx context.Context, checkout string, limit int) ([]GitCommit, error) {
-	output, err := git(ctx, checkout, "log", "-n", strconv.Itoa(limit), "--format=%H%x00%P%x00%aI%x00%s")
+	log, err := commonsgit.LocalLog(ctx, commonsgit.LocalLogOptions{Directory: checkout, Limit: limit})
 	if err != nil {
 		return nil, err
 	}
-	commits := []GitCommit{}
-	for _, line := range strings.Split(strings.TrimSpace(string(output)), "\n") {
-		if line == "" {
-			continue
-		}
-		parts := strings.Split(line, "\x00")
-		if len(parts) != 4 {
-			return nil, fmt.Errorf("invalid git log row %q", line)
-		}
-		parents := strings.Fields(parts[1])
+	commits := make([]GitCommit, len(log))
+	for index, commit := range log {
+		parents := commit.Parents
 		if parents == nil {
 			parents = []string{}
 		}
-		commits = append(commits, GitCommit{Commit: parts[0], Parents: parents, AuthoredAt: parts[2], Subject: parts[3]})
+		commits[index] = GitCommit{Commit: commit.SHA, Parents: parents, AuthoredAt: commit.Date.Format(authoredAtLayout), Subject: commit.Subject}
 	}
 	return commits, nil
 }
 
 func listPullRequests(ctx context.Context, checkout string) ([]PullRequestRef, string) {
 	requests := []PullRequestRef{}
-	if _, err := git(ctx, checkout, "remote", "get-url", "origin"); err != nil {
-		return requests, "origin remote is not configured"
-	}
 	remoteCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	output, err := git(remoteCtx, checkout, "ls-remote", "--refs", "origin", "refs/pull/*/head")
+	refs, err := commonsgit.ListLocalRemoteRefs(remoteCtx, commonsgit.LocalRemoteRefsOptions{Directory: checkout, Remote: "origin", Patterns: []string{"refs/pull/*/head"}})
+	if errors.Is(err, commonsgit.ErrRemoteNotConfigured) {
+		return requests, "origin remote is not configured"
+	}
 	if err != nil {
 		return requests, err.Error()
 	}
-	for _, line := range strings.FieldsFunc(string(output), func(r rune) bool { return r == '\n' }) {
-		commit, ref, found := strings.Cut(line, "\t")
-		if !found {
-			return nil, fmt.Sprintf("invalid pull request ref %q", line)
-		}
-		number, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(ref, "refs/pull/"), "/head"))
+	for _, ref := range refs {
+		number, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(ref.FullName, "refs/pull/"), "/head"))
 		if err != nil {
-			return nil, fmt.Sprintf("invalid pull request ref %q: %v", ref, err)
+			return nil, fmt.Sprintf("invalid pull request ref %q: %v", ref.FullName, err)
 		}
-		requests = append(requests, PullRequestRef{Number: number, Commit: commit})
+		requests = append(requests, PullRequestRef{Number: number, Commit: ref.SHA})
 	}
 	sort.Slice(requests, func(i, j int) bool { return requests[i].Number > requests[j].Number })
 	if len(requests) > 50 {
