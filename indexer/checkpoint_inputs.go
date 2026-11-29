@@ -20,7 +20,7 @@ func observeCheckpoint(ctx context.Context, directory string) error {
 	if !checkpoint.eligible {
 		return nil
 	}
-	fingerprint, err := git.WorktreeFingerprint(ctx, directory)
+	checkout, err := readCheckout(ctx, directory)
 	if errors.Is(err, git.ErrNotRepository) {
 		checkpoint.eligible = false
 		return nil
@@ -28,8 +28,8 @@ func observeCheckpoint(ctx context.Context, directory string) error {
 	if err != nil {
 		return err
 	}
-	if _, exists := checkpoint.inputs.Repositories[fingerprint.Root]; !exists {
-		checkpoint.inputs.Repositories[fingerprint.Root] = fingerprint.SHA
+	if _, exists := checkpoint.inputs.Repositories[checkout.Root]; !exists {
+		checkpoint.inputs.Repositories[checkout.Root] = checkout.Fingerprint.SHA
 	}
 	return nil
 }

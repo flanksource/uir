@@ -16,7 +16,7 @@ type discoveryOptions struct {
 
 func discoveryVisibility(ctx context.Context, directory string, source *git.SourceInfo) (git.VisiblePaths, error) {
 	if source == nil {
-		return git.ListVisiblePaths(ctx, directory)
+		return readVisible(ctx, directory)
 	}
 	if !pathWithin(directory, source.Dir) {
 		return git.VisiblePaths{}, fmt.Errorf("discovery path %q is outside prepared source %q", directory, source.Dir)

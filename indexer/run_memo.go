@@ -10,8 +10,8 @@ import (
 
 // runMemo is what one index run has already resolved, so the run does each piece of work once however
 // many of its modules need it: the snapshot each module location was published or confirmed as, the
-// snapshot each versioned dependency resolved to, each versioned snapshot's closure node, and the
-// commit each version tag names. A module run starts one for all its targets; an IndexModules or
+// snapshot each versioned dependency resolved to, each versioned snapshot's closure node, the
+// commit each version tag names, and each checkout it read from Git. A module run starts one for all its targets; an IndexModules or
 // IndexRevision called outside a run starts one for its own duration.
 //
 // Local entries are facts about sources the run observed. A later publication still verifies every
@@ -24,6 +24,8 @@ type runMemo struct {
 	closure  map[uuid.UUID]closureNode
 	tags     map[tagMemoKey]tagCommit
 	local    localDependencyMemo
+	// checkouts are the checkouts the run read, by the directory read.
+	checkouts map[string]*checkoutRead
 	// versionCommit resolves a version to a commit of a checkout; tests count calls through it.
 	versionCommit func(ctx context.Context, checkout, version string) (string, error)
 }
@@ -90,6 +92,7 @@ func (memo *runMemo) forget() {
 	memo.closure = map[uuid.UUID]closureNode{}
 	memo.tags = map[tagMemoKey]tagCommit{}
 	memo.local = newLocalDependencyMemo()
+	memo.checkouts = map[string]*checkoutRead{}
 }
 
 func (memo *runMemo) module(location string, includeTests bool) (ModuleResult, bool) {
