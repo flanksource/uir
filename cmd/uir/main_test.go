@@ -10,6 +10,7 @@ import (
 	clickytask "github.com/flanksource/clicky/task"
 	"github.com/flanksource/commons/properties"
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/spf13/cobra"
@@ -135,7 +136,7 @@ var _ = Describe("UIR module CLI", func() {
 
 func openCommandDatabase(ctx context.Context) *gorm.DB {
 	GinkgoHelper()
-	database, err := storage.UirDB(ctx, storage.DBOptions{DSN: filepath.Join(GinkgoT().TempDir(), "command.db")})
+	database, err := storage.UirDB(ctx, storagetest.SQLite("command.db"))
 	Expect(err).To(Succeed())
 	DeferCleanup(func() {
 		// The task-run store is process-global: a runtime that installed it over this database must not
