@@ -3,8 +3,10 @@ package symboldiff
 import (
 	"context"
 	"fmt"
+	"path"
 	"sort"
-	"strings"
+
+	commonsgit "github.com/flanksource/commons-db/git"
 
 	"github.com/flanksource/uir/storage"
 )
@@ -146,18 +148,28 @@ func sortedPackages(packages map[string]*PackageDiff, stat, hideEmptyFiles bool)
 // whole line diff as file scope. A dirty snapshot's manifest bytes are not the commit's, so a dirty
 // side fails the manifest's counts instead.
 func compareManifests(ctx context.Context, sources [2]blobSource, snapshots [2]storage.ModuleSnapshot) ([]FileDiff, error) {
+	var committed [2]map[string]commonsgit.LocalFile
+	for index, source := range sources {
+		revision, err := commonsgit.ResolveLocalRevision(ctx, commonsgit.LocalRevisionOptions{Directory: source.checkout, Revision: source.commit})
+		if err != nil {
+			return nil, fmt.Errorf("locate manifests at %s: %w", source.commit, err)
+		}
+		files := make([]string, len(manifestNames))
+		for position, name := range manifestNames {
+			files[position] = path.Join(revision.Prefix, name)
+		}
+		listed, err := commonsgit.ReadLocalFiles(ctx, commonsgit.LocalFilesOptions{Root: revision.Root, Commit: revision.Commit, Files: files})
+		if err != nil {
+			return nil, fmt.Errorf("list manifests at %s: %w", source.commit, err)
+		}
+		committed[index] = map[string]commonsgit.LocalFile{}
+		for position, name := range manifestNames {
+			committed[index][name] = listed[files[position]]
+		}
+	}
 	var manifests []FileDiff
 	for _, name := range manifestNames {
-		var blobs [2]string
-		for index, source := range sources {
-			output, err := git(ctx, source.checkout, "ls-tree", source.commit, "--", name)
-			if err != nil {
-				return nil, fmt.Errorf("list manifest %s at %s: %w", name, source.commit, err)
-			}
-			if fields := strings.Fields(string(output)); len(fields) >= 3 {
-				blobs[index] = fields[2]
-			}
-		}
+		blobs := [2]string{committed[0][name].ID, committed[1][name].ID}
 		if blobs[0] == blobs[1] {
 			continue
 		}

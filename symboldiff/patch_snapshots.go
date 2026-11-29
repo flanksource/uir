@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	commonsgit "github.com/flanksource/commons-db/git"
+
 	"gorm.io/gorm"
 )
 
@@ -108,7 +110,7 @@ func snapshotPatch(ctx context.Context, database *gorm.DB, scope rootScope, file
 	if err != nil {
 		return nil, err
 	}
-	raw, err := git(ctx, checkout, "diff", "--full-index", "--no-renames", "--no-ext-diff", "--no-textconv", sides[0].commit, sides[1].commit)
+	raw, err := commonsgit.LocalPatch(ctx, commonsgit.LocalPatchOptions{Directory: checkout, From: sides[0].commit, To: sides[1].commit})
 	if err != nil {
 		return nil, err
 	}

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/flanksource/uir/internal/progress"
+	commonsgit "github.com/flanksource/commons-db/git"
 
 	"github.com/flanksource/uir/storage"
 	"github.com/google/uuid"
@@ -104,7 +104,8 @@ func (scope rootScope) resolveCommit(ctx context.Context, revision string) (stri
 		var failures []error
 		for _, location := range scope.locations {
 			ref := fmt.Sprintf("refs/uir/pr/%d", number)
-			if _, err := git(fetchCtx, location.CanonicalPath, "fetch", "--no-tags", "origin", fmt.Sprintf("refs/pull/%d/head:%s", number, ref)); err == nil {
+			if err := commonsgit.FetchLocal(fetchCtx, commonsgit.LocalFetchOptions{Directory: location.CanonicalPath, Remote: "origin",
+				Refspecs: []string{fmt.Sprintf("refs/pull/%d/head:%s", number, ref)}}); err == nil {
 				return verifyCommit(fetchCtx, location.CanonicalPath, ref)
 			} else {
 				failures = append(failures, err)
@@ -208,13 +209,6 @@ func (scope rootScope) overrideSnapshot(ctx context.Context, database *gorm.DB, 
 }
 
 func verifyCommit(ctx context.Context, directory, revision string) (string, error) {
-	output, err := git(ctx, directory, "rev-parse", "--verify", "--quiet", revision+"^{commit}")
-	return strings.TrimSpace(string(output)), err
-}
-
-func git(ctx context.Context, directory string, args ...string) ([]byte, error) {
-	ctx, finish := progress.Begin(ctx, "Git", 0)
-	defer finish()
-	progress.Item(ctx, strings.Join(args, " "))
-	return runGit(ctx, directory, "", args...)
+	resolved, err := commonsgit.ResolveLocalRevision(ctx, commonsgit.LocalRevisionOptions{Directory: directory, Revision: revision})
+	return resolved.Commit, err
 }

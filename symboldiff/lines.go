@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 
+	commonsgit "github.com/flanksource/commons-db/git"
+
 	"github.com/flanksource/uir/storage"
 	"github.com/pkg/diff/myers"
 	"gorm.io/gorm"
@@ -52,7 +54,7 @@ func newBlobSource(ctx context.Context, database *gorm.DB, scope rootScope, comm
 // checkoutBytes is the file at the commit as a checkout writes it: the blob after the checkout's
 // attributes and filters (eol, ident, LFS) are applied, which is what the indexer hashed.
 func (source blobSource) checkoutBytes(ctx context.Context, path string) ([]byte, error) {
-	return git(ctx, source.checkout, "cat-file", "--filters", source.commit+":./"+path)
+	return commonsgit.ReadLocalCheckoutFile(ctx, commonsgit.LocalCheckoutFileOptions{Directory: source.checkout, Commit: source.commit, Path: path})
 }
 
 // read returns the file's bytes at the commit, verified against the source revision's content hash:

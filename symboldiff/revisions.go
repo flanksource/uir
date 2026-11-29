@@ -6,11 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+
+	commonsgit "github.com/flanksource/commons-db/git"
 
 	"github.com/flanksource/uir/storage"
 	"gorm.io/gorm"
@@ -78,20 +78,18 @@ func ResolveInRepository(ctx context.Context, directory, spec string) (Resolutio
 	case pullRequestToken.MatchString(spec):
 		return Resolution{}, fmt.Errorf("revision %q names a pull request, which resolves only in a registered checkout (run uir add . or pass --root)", spec)
 	}
-	output, err := git(ctx, directory, "rev-parse", "--show-toplevel")
+	repository, err := commonsgit.Discover(ctx, commonsgit.DiscoverOptions{Path: directory})
 	if err != nil {
 		return Resolution{}, fmt.Errorf("revision %q is resolved in the git repository holding %q: %w", spec, directory, err)
 	}
-	toplevel := strings.TrimSpace(string(output))
-	output, err = git(ctx, toplevel, "rev-parse", "--revs-only", "--end-of-options", spec)
+	set, err := commonsgit.ExpandLocalRevisions(ctx, commonsgit.LocalRevisionOptions{Directory: repository.Root, Revision: spec})
 	if err != nil {
 		return Resolution{}, err
 	}
-	commits := strings.Fields(string(output))
-	if len(commits) == 0 {
-		return Resolution{}, fmt.Errorf("revision %q does not resolve in %s", spec, toplevel)
+	if len(set.Include)+len(set.Exclude) == 0 {
+		return Resolution{}, fmt.Errorf("revision %q does not resolve in %s", spec, repository.Root)
 	}
-	return interpretRevisions(ctx, toplevel, spec, spec, commits)
+	return interpretRevisions(ctx, repository.Root, spec, spec, set)
 }
 
 // WorktreePatchOptions name the checkout whose worktree is compared and the commit it is compared with.
@@ -109,53 +107,11 @@ type WorktreePatchOptions struct {
 // against a temporary copy of the index that marks every untracked file intent-to-add, so they appear
 // as new files while the checkout's own index is never written.
 func WorktreePatch(ctx context.Context, options WorktreePatchOptions) (io.Reader, error) {
-	run := gitRun{directory: options.Checkout}
-	if options.Untracked {
-		directory, err := os.MkdirTemp("", "uir-index-*")
-		if err != nil {
-			return nil, fmt.Errorf("create a temporary index for the untracked files of %s: %w", options.Checkout, err)
-		}
-		defer os.RemoveAll(directory) //nolint:errcheck // a leftover temporary index is harmless
-		index := filepath.Join(directory, "index")
-		if err := markUntracked(ctx, options.Checkout, index); err != nil {
-			return nil, err
-		}
-		run.env = []string{"GIT_INDEX_FILE=" + index}
-	}
-	output, err := run.output(ctx, "diff", "--full-index", "--no-renames", "--end-of-options", options.Commit)
+	output, err := commonsgit.LocalPatch(ctx, commonsgit.LocalPatchOptions{Directory: options.Checkout, From: options.Commit, Untracked: options.Untracked})
 	if err != nil {
 		return nil, fmt.Errorf("diff commit %s against the worktree of %s: %w", options.Commit, options.Checkout, err)
 	}
 	return bytes.NewReader(output), nil
-}
-
-// markUntracked writes index as a copy of the checkout's index with its untracked, non-ignored files
-// added intent-to-add.
-func markUntracked(ctx context.Context, checkout, index string) error {
-	output, err := git(ctx, checkout, "rev-parse", "--path-format=absolute", "--git-path", "index")
-	if err != nil {
-		return err
-	}
-	content, err := os.ReadFile(strings.TrimSpace(string(output)))
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
-		return fmt.Errorf("read the index of %s: %w", checkout, err)
-	default:
-		if err := os.WriteFile(index, content, 0o600); err != nil {
-			return fmt.Errorf("copy the index of %s: %w", checkout, err)
-		}
-	}
-	run := gitRun{directory: checkout, env: []string{"GIT_INDEX_FILE=" + index}}
-	untracked, err := run.output(ctx, "ls-files", "-z", "--others", "--exclude-standard")
-	if err == nil && len(untracked) > 0 {
-		run.stdin = string(untracked)
-		_, err = run.output(ctx, "add", "--intent-to-add", "--pathspec-from-file=-", "--pathspec-file-nul")
-	}
-	if err != nil {
-		return fmt.Errorf("mark the untracked files of %s intent-to-add: %w", checkout, err)
-	}
-	return nil
 }
 
 // loadScope is the root's scope with options.Location, when set, as the preferred checkout.
@@ -213,13 +169,13 @@ func (scope rootScope) resolveSpec(ctx context.Context, spec string) (Resolution
 	}
 	var failures []error
 	for _, location := range scope.locations {
-		output, err := git(ctx, location.CanonicalPath, "rev-parse", "--revs-only", "--end-of-options", expanded)
+		set, err := commonsgit.ExpandLocalRevisions(ctx, commonsgit.LocalRevisionOptions{Directory: location.CanonicalPath, Revision: expanded})
 		if err != nil {
 			failures = append(failures, err)
 			continue
 		}
-		if commits := strings.Fields(string(output)); len(commits) > 0 {
-			return interpretRevisions(ctx, location.CanonicalPath, spec, expanded, commits)
+		if len(set.Include)+len(set.Exclude) > 0 {
+			return interpretRevisions(ctx, location.CanonicalPath, spec, expanded, set)
 		}
 	}
 	return Resolution{}, fmt.Errorf("revision %q does not resolve in any registered checkout of root %q (%s): %w",
@@ -242,16 +198,13 @@ func (scope rootScope) substitutePullRequests(ctx context.Context, spec string) 
 // interpretRevisions reads git rev-parse's expansion of spec: one positive and one negative commit is
 // a range; two positives and one negative is A...B, compared from the merge base to B; a lone
 // positive is a single revision when spec itself names one commit, compared against the worktree.
-func interpretRevisions(ctx context.Context, checkout, spec, expanded string, commits []string) (Resolution, error) {
-	var positive, negative []string
-	for _, commit := range commits {
-		if hash, found := strings.CutPrefix(commit, "^"); found {
-			negative = append(negative, hash)
-		} else {
-			positive = append(positive, commit)
-		}
+func interpretRevisions(ctx context.Context, checkout, spec, expanded string, set commonsgit.LocalRevisionSet) (Resolution, error) {
+	positive, negative := set.Include, set.Exclude
+	named := slices.Clone(positive)
+	for _, commit := range negative {
+		named = append(named, "^"+commit)
 	}
-	unsupported := fmt.Errorf("uir diff compares two commits, or one commit with the worktree; %q names %s", spec, strings.Join(commits, " "))
+	unsupported := fmt.Errorf("uir diff compares two commits, or one commit with the worktree; %q names %s", spec, strings.Join(named, " "))
 	switch {
 	case len(positive) == 1 && len(negative) == 0:
 		commit, err := verifyCommit(ctx, checkout, expanded)

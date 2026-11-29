@@ -1,21 +1,17 @@
 package symboldiff
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
 
 	commonsgit "github.com/flanksource/commons-db/git"
-
-	"github.com/flanksource/uir/internal/progress"
 
 	"golang.org/x/mod/modfile"
 )
@@ -31,13 +27,6 @@ type GitLocator struct {
 
 var _ SourceLocator = (*GitLocator)(nil)
 
-// gitCommand builds every git process the package starts; tests count them through it.
-var gitCommand = func(ctx context.Context, directory string, args ...string) *exec.Cmd {
-	command := exec.CommandContext(ctx, "git", append([]string{"-C", directory}, args...)...)
-	command.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	return command
-}
-
 // blobID is an index line's object id, abbreviated or full.
 var blobID = regexp.MustCompile(`^[0-9a-f]{4,64}$`)
 
@@ -47,32 +36,6 @@ func NewGitLocator(ctx context.Context, directory string) (*GitLocator, error) {
 		return nil, fmt.Errorf("a patch's blobs are read from the git repository holding %q: %w", directory, err)
 	}
 	return &GitLocator{toplevel: repository.Root, modules: map[string]string{}}, nil
-}
-
-func runGit(ctx context.Context, directory, stdin string, args ...string) ([]byte, error) {
-	ctx, finish := progress.Begin(ctx, "Git", 0)
-	defer finish()
-	progress.Item(ctx, strings.Join(args, " "))
-	return gitRun{directory: directory, stdin: stdin}.output(ctx, args...)
-}
-
-// gitRun is one git process: the directory it runs in, its stdin, and environment added to the default.
-type gitRun struct {
-	directory, stdin string
-	env              []string
-}
-
-func (run gitRun) output(ctx context.Context, args ...string) ([]byte, error) {
-	command := gitCommand(ctx, run.directory, args...)
-	command.Stdin = strings.NewReader(run.stdin)
-	command.Env = append(command.Env, run.env...)
-	var stderr bytes.Buffer
-	command.Stderr = &stderr
-	output, err := command.Output()
-	if err != nil {
-		return nil, fmt.Errorf("git %s in %q: %w: %s", strings.Join(args, " "), run.directory, err, strings.TrimSpace(stderr.String()))
-	}
-	return output, nil
 }
 
 // Read reads every request's blob through one git cat-file process, in order. A new side git does not
