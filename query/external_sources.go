@@ -110,26 +110,25 @@ func readLocalGitSources(ctx context.Context, options GitSourceOptions) ([][]byt
 	if !filepath.IsAbs(directory) {
 		return nil, fmt.Errorf("git repository %q requires a configured Git source reader", options.RepositoryURI)
 	}
-	objects := make([]string, len(options.Paths))
-	for index, path := range options.Paths {
+	for _, path := range options.Paths {
 		if !fs.ValidPath(path) || path == "." || strings.ContainsRune(path, 0) {
 			return nil, fmt.Errorf("invalid Git source path %q", path)
 		}
-		objects[index] = options.Commit + ":" + path
 	}
-	output, err := catFileBatch(ctx, directory, objects)
+	files, err := readCommittedSources(ctx, directory, options.Commit, options.Paths)
 	if err != nil {
 		return nil, err
 	}
-	contents := make([][]byte, len(objects))
-	for index, object := range objects {
-		contents[index], err = nextGitBlob(&output, object)
-		if err != nil {
-			return nil, err
+	contents := make([][]byte, len(options.Paths))
+	for index, path := range options.Paths {
+		file, found := files[path]
+		switch {
+		case !found:
+			return nil, fmt.Errorf("%s is missing at %s", path, options.Commit)
+		case file.Type != "blob":
+			return nil, fmt.Errorf("%s:%s names a %s, not a blob", options.Commit, path, file.Type)
 		}
-	}
-	if len(output) != 0 {
-		return nil, fmt.Errorf("git source reader returned %d extra bytes", len(output))
+		contents[index] = file.Content
 	}
 	return contents, nil
 }

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	rpchttp "github.com/flanksource/clicky/rpc/http"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -291,9 +293,16 @@ var _ = Describe("DiffPatch", func() {
 				}
 			}
 			commands := recordGitCommands()
-			result, err := DiffPatch(ctx, PatchOptions{Patch: strings.NewReader(patchOf(repo, "HEAD~1")), Locator: gitLocator(ctx, repo), Visibility: VisibilityAll})
+			locator := gitLocator(ctx, repo)
+			timed, timings := rpchttp.WithTimings(ctx)
+			result, err := DiffPatch(timed, PatchOptions{Patch: strings.NewReader(patchOf(repo, "HEAD~1")), Locator: locator, Visibility: VisibilityAll})
 			Expect(err).To(Succeed())
-			Expect([]any{result.To.Commit, len(result.Packages[0].Files), *commands}).To(Equal([]any{PatchWorktree, fileCount, []string{"rev-parse", "cat-file", "hash-object"}}))
+			processes := map[string]int64{}
+			for _, metric := range []string{"git", "git_cat_file", "git_hash_object"} {
+				processes[metric], _ = timings.Counter(metric, "ops")
+			}
+			Expect([]any{result.To.Commit, len(result.Packages[0].Files), processes, *commands}).To(Equal([]any{PatchWorktree, fileCount,
+				map[string]int64{"git": 2, "git_cat_file": 1, "git_hash_object": 1}, []string(nil)}))
 		},
 		Entry("one file", 1),
 		Entry("twelve files", 12),

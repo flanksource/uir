@@ -6,7 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
+
+	"github.com/flanksource/commons-db/git"
 
 	"github.com/flanksource/uir/storage"
 	"github.com/google/uuid"
@@ -34,11 +35,11 @@ type basePackage struct {
 // and dependency set, else the location's head or the primary's, else none. Ancestors are walked in
 // git rev-list order, at most revisionAncestorScan commits back.
 func (indexer *Indexer) revisionBase(ctx context.Context, location storage.ModuleLocation, root discoveredRoot) (storage.ModuleSnapshot, error) {
-	listed, err := revisionGit(ctx, root.LocalPath, "rev-list", fmt.Sprintf("--max-count=%d", revisionAncestorScan), "--end-of-options", root.GitCommit)
+	// A local directory is read in place: Ancestors never touches the cache for it.
+	ancestors, err := (&git.Cache{}).Ancestors(ctx, git.AncestorsOptions{Directory: root.LocalPath, Head: root.GitCommit, Max: revisionAncestorScan})
 	if err != nil {
 		return storage.ModuleSnapshot{}, fmt.Errorf("list ancestors of %s: %w", root.GitCommit, err)
 	}
-	ancestors := strings.Fields(listed)
 	for start := 0; start < len(ancestors); start += revisionAncestorBatch {
 		batch := ancestors[start:min(start+revisionAncestorBatch, len(ancestors))]
 		snapshot, found, err := indexer.nearestIndexed(ctx, location.RootID, root, batch)

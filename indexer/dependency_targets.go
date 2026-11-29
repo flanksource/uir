@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flanksource/commons-db/git"
+
 	"github.com/flanksource/uir/storage"
 	"github.com/google/uuid"
 	"golang.org/x/mod/module"
@@ -315,26 +317,27 @@ func versionCommit(ctx context.Context, checkout, version string) (string, error
 	if err := observeCheckpoint(ctx, checkout); err != nil {
 		return "", err
 	}
-	top, err := revisionGit(ctx, checkout, "rev-parse", "--show-toplevel")
+	repository, err := readCheckout(ctx, checkout)
 	if err != nil {
 		return "", err
 	}
+	revision := ""
 	if module.IsPseudoVersion(version) {
-		rev, err := module.PseudoVersionRev(version)
-		if err != nil {
+		if revision, err = module.PseudoVersionRev(version); err != nil {
 			return "", fmt.Errorf("pseudo-version %s: %w", version, err)
 		}
-		return revisionGit(ctx, checkout, "rev-parse", "--verify", rev+"^{commit}")
+	} else {
+		relative, err := filepath.Rel(repository.Root, checkout)
+		if err != nil {
+			return "", err
+		}
+		revision = "refs/tags/" + version
+		if relative != "." {
+			revision = "refs/tags/" + strings.TrimPrefix(filepath.ToSlash(relative), "./") + "/" + version
+		}
 	}
-	relative, err := filepath.Rel(top, checkout)
-	if err != nil {
-		return "", err
-	}
-	tag := version
-	if relative != "." {
-		tag = strings.TrimPrefix(filepath.ToSlash(relative), "./") + "/" + version
-	}
-	return revisionGit(ctx, checkout, "rev-parse", "--verify", "refs/tags/"+tag+"^{commit}")
+	resolved, err := git.ResolveLocalRevision(ctx, git.LocalRevisionOptions{Directory: checkout, Revision: revision})
+	return resolved.Commit, err
 }
 
 func maxTime(left, right time.Time) time.Time {

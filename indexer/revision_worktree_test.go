@@ -22,18 +22,42 @@ var _ = Describe("revision worktree cleanup", func() {
 		head = commitPaths(ctx, checkout, "test: snapshot", "snapshot.txt")
 	})
 
-	It("removes the registration when a post-checkout hook makes worktree creation fail", func(ctx SpecContext) {
-		hooks := canonicalTempDir()
-		Expect(os.WriteFile(filepath.Join(hooks, "post-checkout"), []byte("#!/bin/sh\nexit 1\n"), 0o755)).To(Succeed())
-		gitOutput(ctx, checkout, "config", "core.hooksPath", hooks)
+	// smudgeSnapshot makes checking out snapshot.txt run script as a required smudge filter, from a
+	// commit it returns.
+	smudgeSnapshot := func(ctx SpecContext, script string) string {
+		GinkgoHelper()
+		writeFile(filepath.Join(checkout, ".gitattributes"), "snapshot.txt filter=probe\n")
+		commit := commitPaths(ctx, checkout, "test: filter the snapshot", ".gitattributes")
+		filter := filepath.Join(canonicalTempDir(), "smudge")
+		Expect(os.WriteFile(filter, []byte(script), 0o755)).To(Succeed())
+		gitOutput(ctx, checkout, "config", "filter.probe.smudge", filter)
+		gitOutput(ctx, checkout, "config", "filter.probe.required", "true")
+		return commit
+	}
 
-		_, err := revisionWorktree(ctx, revisionWorktreeOptions{Repository: checkout, Commit: head, Directory: scratch})
+	It("removes the registration and the scratch when checking out the commit fails", func(ctx SpecContext) {
+		commit := smudgeSnapshot(ctx, "#!/bin/sh\nexit 1\n")
+
+		_, err := revisionWorktree(ctx, revisionWorktreeOptions{Repository: checkout, Commit: commit, Directory: scratch})
 
 		Expect(err).To(HaveOccurred())
 		Expect(strings.Count(gitOutput(ctx, checkout, "worktree", "list", "--porcelain"), "worktree ")).To(Equal(1))
 		entries, err := os.ReadDir(scratch)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(entries).To(BeEmpty())
+	})
+
+	It("never runs the checkout's hooks in a scratch worktree", func(ctx SpecContext) {
+		hooks := canonicalTempDir()
+		marker := filepath.Join(hooks, "ran")
+		Expect(os.WriteFile(filepath.Join(hooks, "post-checkout"), []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0o755)).To(Succeed())
+		gitOutput(ctx, checkout, "config", "core.hooksPath", hooks)
+
+		prepared, err := revisionWorktree(ctx, revisionWorktreeOptions{Repository: checkout, Commit: head, Directory: scratch})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(prepared.cleanup)
+
+		Expect(marker).NotTo(BeAnExistingFile())
 	})
 
 	It("removes its missing locked registration after cancellation without pruning other worktrees", func(ctx SpecContext) {
@@ -67,15 +91,15 @@ var _ = Describe("revision worktree cleanup", func() {
 	})
 
 	It("cleans a locked registration when creation is canceled", func(ctx SpecContext) {
-		hooks := canonicalTempDir()
-		hook := "#!/bin/sh\ngit worktree lock --reason initializing \"$PWD\"\nkill -STOP \"$PPID\"\ntouch ready\n"
-		Expect(os.WriteFile(filepath.Join(hooks, "post-checkout"), []byte(hook), 0o755)).To(Succeed())
-		gitOutput(ctx, checkout, "config", "core.hooksPath", hooks)
+		// The filter runs under the checkout git worktree add starts; it locks the registration, stops
+		// git worktree add itself (the checkout's parent), and lets the checkout finish.
+		commit := smudgeSnapshot(ctx, "#!/bin/sh\ncat >/dev/null\ngit worktree lock --reason initializing \"$PWD\"\n"+
+			"kill -STOP \"$(ps -o ppid= -p \"$PPID\" | tr -d ' ')\"\ntouch ready\n")
 		workCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		finished := make(chan error, 1)
 		go func() {
-			_, err := revisionWorktree(workCtx, revisionWorktreeOptions{Repository: checkout, Commit: head, Directory: scratch})
+			_, err := revisionWorktree(workCtx, revisionWorktreeOptions{Repository: checkout, Commit: commit, Directory: scratch})
 			finished <- err
 		}()
 		Eventually(func() ([]string, error) {
