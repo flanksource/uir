@@ -181,7 +181,7 @@ var _ = Describe("pre-handle generation cutover", func() {
 			Expect(rowCounts(reopened, []string{"modules", "snapshots", "external_sentinel"})).To(Equal(map[string]int64{"modules": 4, "snapshots": 2, "external_sentinel": 1}),
 				"reopening a current database discards nothing")
 		},
-		Entry("SQLite", sqliteOptions("prehandle.db")),
+		Entry("SQLite", emptySQLiteOptions("prehandle.db")),
 		Entry("PostgreSQL", emptyPostgresOptions("uir_prehandle_cutover")),
 	)
 
@@ -197,7 +197,7 @@ var _ = Describe("pre-handle generation cutover", func() {
 			Expect(rowCounts(legacy, preHandleIndexTables)).To(HaveEach(Equal(int64(1))))
 			Expect(legacy.Migrator().HasColumn("modules", "ordinal")).To(BeFalse(), "the refused cutover left the pre-handle schema unmigrated")
 		},
-		Entry("SQLite", sqliteOptions("prehandle-referenced.db")),
+		Entry("SQLite", emptySQLiteOptions("prehandle-referenced.db")),
 		Entry("PostgreSQL", emptyPostgresOptions("uir_prehandle_refused")),
 	)
 
@@ -209,7 +209,7 @@ var _ = Describe("pre-handle generation cutover", func() {
 			Expect(database).To(BeNil())
 			Expect(err).To(MatchError(ContainSubstring("database predates compact symbol handles; open it read-write once or run uir reindex")))
 		},
-		Entry("SQLite", sqliteOptions("prehandle-readonly.db")),
+		Entry("SQLite", emptySQLiteOptions("prehandle-readonly.db")),
 		Entry("PostgreSQL", emptyPostgresOptions("uir_prehandle_readonly")),
 	)
 })

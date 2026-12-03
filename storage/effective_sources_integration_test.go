@@ -44,6 +44,10 @@ func countedEffectiveSources(ctx context.Context, database *gorm.DB, snapshotID 
 func chainPath(index int) string { return fmt.Sprintf("file-%02d.go", index%chainPaths) }
 
 func sqliteOptions(file string) func() storage.DBOptions {
+	return func() storage.DBOptions { return storagetest.SQLite(file) }
+}
+
+func emptySQLiteOptions(file string) func() storage.DBOptions {
 	return func() storage.DBOptions {
 		return storage.DBOptions{DSN: filepath.Join(GinkgoT().TempDir(), file)}
 	}
@@ -53,16 +57,6 @@ func sqliteOptions(file string) func() storage.DBOptions {
 // already migrated.
 func postgresOptions(name string) func() storage.DBOptions {
 	return func() storage.DBOptions { return storagetest.Postgres(name) }
-}
-
-// repairingPostgresOptions is postgresOptions for a spec that changes the
-// cloned schema by hand and expects the next storage.UirDB to repair it.
-func repairingPostgresOptions(name string) func() storage.DBOptions {
-	return func() storage.DBOptions {
-		options := storagetest.Postgres(name)
-		options.SkipDriftDetection = false
-		return options
-	}
 }
 
 // emptyPostgresOptions opens an empty PostgreSQL database, for specs that

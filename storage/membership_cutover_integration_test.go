@@ -69,6 +69,7 @@ var _ = Describe("document membership cutover", func() {
 			_, err := storage.OpenReadOnly(ctx, config)
 			Expect(err).To(MatchError(storage.ErrDocumentMembershipCutover))
 
+			config.SkipDriftDetection = false
 			cutover := openDB(ctx, config)
 			Expect(activeIDs(cutover, base, rekeyed, repeat, trimmed)).To(Equal(map[string]map[string]uuid.UUID{
 				"base":    {"alpha.go": alpha1.ID, "beta.go": beta1.ID},
@@ -103,6 +104,6 @@ var _ = Describe("document membership cutover", func() {
 			Expect(activeIDs(readOnly, trimmed)).To(Equal(activeIDs(openDB(ctx, config), trimmed)), "a reopened database runs no second cutover")
 		},
 		Entry("SQLite", sqliteOptions("pre-membership.db")),
-		Entry("PostgreSQL", repairingPostgresOptions("uir_membership_cutover")),
+		Entry("PostgreSQL", postgresOptions("uir_membership_cutover")),
 	)
 })

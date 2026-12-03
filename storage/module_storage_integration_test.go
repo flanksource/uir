@@ -4,11 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"path/filepath"
 	"sync/atomic"
 	"time"
 
 	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/uir/storage/storagetest"
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -67,7 +67,7 @@ func bindDocuments(database *gorm.DB, snapshot storage.ModuleSnapshot, documents
 
 var _ = Describe("module root storage", func() {
 	It("applies child file deltas over a primary snapshot", func(ctx context.Context) {
-		database := openDB(ctx, storage.DBOptions{DSN: filepath.Join(GinkgoT().TempDir(), "deltas.db")})
+		database := openDB(ctx, storagetest.SQLite("deltas.db"))
 		now := time.Now().UTC()
 		root := storage.ModuleRoot{ID: uuid.New(), RootKey: "example.org/service", Name: "service", CreatedAt: now, Ordinal: 1}
 		location := storage.ModuleLocation{ID: uuid.New(), RootID: root.ID, CanonicalPath: "/workspace/service", Kind: "git", CreatedAt: now}
@@ -98,7 +98,7 @@ var _ = Describe("module root storage", func() {
 	})
 
 	It("keeps two checkout heads beneath one stable module root", func(ctx context.Context) {
-		database := openDB(ctx, storage.DBOptions{DSN: filepath.Join(GinkgoT().TempDir(), "modules.db")})
+		database := openDB(ctx, storagetest.SQLite("modules.db"))
 		now := time.Now().UTC()
 		root := storage.ModuleRoot{ID: uuid.New(), RootKey: "example.org/service", Name: "service", CreatedAt: now, Ordinal: 1}
 		Expect(database.Create(&root).Error).To(Succeed())
