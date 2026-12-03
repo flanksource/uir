@@ -37,6 +37,7 @@ var _ = Describe("two-layer fingerprint cutover", func() {
 			_, err := storage.OpenReadOnly(ctx, config)
 			Expect(err).To(MatchError(ContainSubstring("database predates layered symbol fingerprints; open it read-write once or run uir reindex")))
 
+			config.SkipDriftDetection = false
 			cutover := openDB(ctx, config)
 			assertModuleSchema(cutover)
 			Expect(rowCounts(cutover, h64aIndexTables)).To(HaveEach(BeZero()))
@@ -52,6 +53,6 @@ var _ = Describe("two-layer fingerprint cutover", func() {
 				"reopening a layered database discards nothing")
 		},
 		Entry("SQLite", sqliteOptions("two-layer.db")),
-		Entry("PostgreSQL", repairingPostgresOptions("uir_two_layer_cutover")),
+		Entry("PostgreSQL", postgresOptions("uir_two_layer_cutover")),
 	)
 })

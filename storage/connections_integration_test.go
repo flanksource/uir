@@ -55,6 +55,7 @@ var _ = Describe("connection and database module storage", func() {
 				VALUES (?, 'warehouse', '', 'postgres', 'postgres://db.example/', '', '', '', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`, legacy).Error).To(Succeed())
 			Expect(database.Create(&models.Connection{Name: "Cache", Type: models.ConnectionTypeRedis, URL: "redis://cache.example:6379"}).Error).To(HaveOccurred())
 
+			opened.SkipDriftDetection = false
 			upgraded := openDB(ctx, opened)
 			Expect(upgraded.WithContext(ctx).Create(&models.Connection{Name: "Cache", Type: models.ConnectionTypeRedis, URL: "redis://cache.example:6379"}).Error).To(Succeed())
 			kept, err := storage.GetConnection(ctx, upgraded, legacy)
@@ -73,7 +74,7 @@ var _ = Describe("connection and database module storage", func() {
 			"CREATE UNIQUE INDEX `connections_namespace_name_key` ON `connections` (`namespace`, `name`)",
 			"PRAGMA foreign_keys = ON",
 		}),
-		Entry("PostgreSQL", repairingPostgresOptions("uir_previous_connections"), []string{
+		Entry("PostgreSQL", postgresOptions("uir_previous_connections"), []string{
 			"ALTER TABLE connections ALTER COLUMN id DROP DEFAULT, ALTER COLUMN created_at DROP DEFAULT, ALTER COLUMN updated_at DROP DEFAULT, DROP COLUMN source, DROP COLUMN created_by",
 			"ALTER TABLE connections ADD CONSTRAINT connections_type_check CHECK (type IN ('git', 'github', 'azure_devops', 'gitlab', 'postgres', 'sql_server', 'sqlite', 's3', 'mysql'))",
 		}),

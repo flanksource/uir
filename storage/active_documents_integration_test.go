@@ -1,11 +1,9 @@
 package storage_test
 
 import (
-	"path/filepath"
 	"time"
 
 	"github.com/flanksource/uir/storage"
-	"github.com/flanksource/uir/storage/storagetest"
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -92,11 +90,7 @@ var _ = Describe("active document membership", func() {
 			_, err = storage.ActiveDocuments(ctx, database, base.ID, storage.ActiveDocumentOptions{})
 			Expect(err).To(MatchError(ContainSubstring("records 1 files, effective sources have 2")))
 		},
-		Entry("SQLite", func() storage.DBOptions {
-			return storage.DBOptions{DSN: filepath.Join(GinkgoT().TempDir(), "membership.db")}
-		}),
-		Entry("PostgreSQL", func() storage.DBOptions {
-			return storagetest.Postgres("uir_membership")
-		}),
+		Entry("SQLite", sqliteOptions("membership.db")),
+		Entry("PostgreSQL", postgresOptions("uir_membership")),
 	)
 })

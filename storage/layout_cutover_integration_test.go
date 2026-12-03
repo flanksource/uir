@@ -144,7 +144,7 @@ var _ = Describe("H64a layout cutover", func() {
 			Expect(rowCounts(openDB(ctx, config), append(append([]string{}, h64aIndexTables...), h64aKeptTables...))).To(Equal(reindexed),
 				"reopening an H64b database discards nothing")
 		},
-		Entry("SQLite", sqliteOptions("h64a.db")),
+		Entry("SQLite", emptySQLiteOptions("h64a.db")),
 		Entry("PostgreSQL", emptyPostgresOptions("uir_h64a_cutover")),
 	)
 
@@ -160,7 +160,7 @@ var _ = Describe("H64a layout cutover", func() {
 			Expect(rowCounts(legacy, h64aIndexTables)).To(HaveEach(Equal(int64(1))))
 			Expect(legacy.Migrator().HasTable("symbol_layout")).To(BeFalse(), "the refused cutover left the H64a schema unmigrated")
 		},
-		Entry("SQLite", sqliteOptions("h64a-referenced.db")),
+		Entry("SQLite", emptySQLiteOptions("h64a-referenced.db")),
 		Entry("PostgreSQL", emptyPostgresOptions("uir_h64a_refused")),
 	)
 
@@ -172,7 +172,7 @@ var _ = Describe("H64a layout cutover", func() {
 			Expect(database).To(BeNil())
 			Expect(err).To(MatchError(ContainSubstring("database predates symbol handle layout H64b; open it read-write once or run uir reindex")))
 		},
-		Entry("SQLite", sqliteOptions("h64a-readonly.db")),
+		Entry("SQLite", emptySQLiteOptions("h64a-readonly.db")),
 		Entry("PostgreSQL", emptyPostgresOptions("uir_h64a_readonly")),
 	)
 
@@ -182,6 +182,7 @@ var _ = Describe("H64a layout cutover", func() {
 			database := openDB(ctx, config)
 			Expect(database.Model(&storage.SymbolLayout{}).Where("id = 1").Update("layout", "H64z").Error).To(Succeed())
 
+			config.SkipDriftDetection = false
 			_, err := storage.UirDB(ctx, config)
 			Expect(err).To(MatchError(ContainSubstring(`database records symbol handle layout "H64z"; this uir writes "H64b"`)))
 			_, err = storage.OpenReadOnly(ctx, config)
