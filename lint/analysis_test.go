@@ -25,6 +25,30 @@ var _ = Describe("Module-scoped lint analysis", func() {
 		Expect(report.Groups).To(ConsistOf(And(HaveField("SymbolID", ""), HaveField("DeclarationKey", Not(BeEmpty())))))
 	})
 
+	It("finds no Go sources in a repository whose only module encloses it", func(ctx SpecContext) {
+		workspace := GinkgoT().TempDir()
+		repository := filepath.Join(workspace, "repository")
+		for path, content := range map[string]string{
+			"go.mod":                   "module example.org/outer\n\ngo 1.26\n",
+			"outer.go":                 "package outer\nfunc Outer(a, b, c, d int) {}\n",
+			"repository/.git/HEAD":     "ref: refs/heads/main\n",
+			"repository/" + ConfigName: "version: 1\nlint:\n  rules:\n    - {id: params, query: 'SELECT symbol.name AS name FROM func:* WHERE symbol.metrics.param_count > 3', message: '{{.name}}'}\n",
+		} {
+			file := filepath.Join(workspace, path)
+			Expect(os.MkdirAll(filepath.Dir(file), 0o700)).To(Succeed())
+			Expect(os.WriteFile(file, []byte(content), 0o600)).To(Succeed())
+		}
+		config, err := Load(filepath.Join(repository, ConfigName))
+		Expect(err).NotTo(HaveOccurred())
+		database := lintDatabase(ctx, "sqlite")
+		report := Run(ctx, database, config, Options{})
+		Expect(report.Success).To(BeTrue(), report.Error)
+		Expect(report.Violations).To(BeEmpty())
+		var roots int64
+		Expect(database.Model(&storage.ModuleRoot{}).Count(&roots).Error).To(Succeed())
+		Expect(roots).To(BeZero())
+	})
+
 	It("keeps syntax findings on a typed failure and restores configured order after both modes succeed", func(ctx SpecContext) {
 		config := lintCheckout()
 		Expect(os.WriteFile(config.Path, []byte("version: 1\nlint:\n  rules:\n    - {id: identity, query: 'SELECT symbol.id FROM func:Small', message: identity}\n    - {id: params, query: 'SELECT symbol.name AS name FROM func:Small WHERE symbol.metrics.param_count > 3', message: '{{.name}}'}\n"), 0o600)).To(Succeed())

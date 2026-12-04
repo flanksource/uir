@@ -15,6 +15,9 @@ import (
 	"gorm.io/gorm"
 )
 
+// ErrNoModule marks an analysis directory with no go.mod at or above it inside its repository.
+var ErrNoModule = errors.New("no enclosing Go module")
+
 type AnalysisOptions struct {
 	Directory    string
 	Mode         storage.AnalysisMode
@@ -97,7 +100,7 @@ func discoverAnalysis(ctx context.Context, options AnalysisOptions) (discoveredR
 		return discoveredRoot{}, err
 	}
 	if !found {
-		return discoveredRoot{}, fmt.Errorf("no enclosing Go module for %q", path)
+		return discoveredRoot{}, fmt.Errorf("%w for %q", ErrNoModule, path)
 	}
 	root := discoveredRoot{RootKey: module, Name: filepath.Base(module), LocalPath: directory, Kind: "module", AnalysisMode: options.Mode}
 	tags, err := normalizeBuildTags(options.Tags)
