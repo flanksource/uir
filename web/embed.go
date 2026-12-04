@@ -9,6 +9,8 @@ import (
 	"strings"
 )
 
+//go:generate pnpm run build
+
 //go:embed all:dist
 var assets embed.FS
 
