@@ -46,6 +46,9 @@ func snapshots(ctx context.Context, database *gorm.DB, config *Config, options O
 			continue
 		}
 		result, err := engine.Analyze(ctx, indexer.AnalysisOptions{Directory: location.CanonicalPath, Mode: mode, Tags: options.Tags, IncludeTests: config.Lint.IncludeTests, NoIndex: options.NoIndex, Source: options.Source})
+		if !options.All && errors.Is(err, indexer.ErrNoModule) {
+			return scope, nil
+		}
 		if err != nil {
 			return scope, fmt.Errorf("analyze %s: %w", location.CanonicalPath, err)
 		}

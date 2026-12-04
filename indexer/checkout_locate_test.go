@@ -49,6 +49,7 @@ var _ = Describe("LocateCheckout", func() {
 			writeGoMod(filepath.Join(workspace, "nested"), locateNested)
 			writeGoMod(filepath.Join(workspace, "unregistered"), "example.org/unregistered")
 			Expect(os.MkdirAll(filepath.Join(workspace, "pkg", "deep"), 0o755)).To(Succeed())
+			Expect(os.MkdirAll(filepath.Join(workspace, "repository", ".git"), 0o755)).To(Succeed())
 			registerCheckout(database, locateRoot, workspace, 1)
 			registerCheckout(database, locateNested, filepath.Join(workspace, "nested"), 2)
 
@@ -64,6 +65,10 @@ var _ = Describe("LocateCheckout", func() {
 			expected: func(workspace string) (Checkout, bool) {
 				return Checkout{RootKey: locateNested, Location: filepath.Join(workspace, "nested")}, true
 			},
+		}),
+		Entry("not from a repository without a module of its own", locateCase{
+			directory: func(workspace string) string { return filepath.Join(workspace, "repository") },
+			expected:  func(string) (Checkout, bool) { return Checkout{}, false },
 		}),
 		Entry("not in an unregistered module", locateCase{
 			directory: func(workspace string) string { return filepath.Join(workspace, "unregistered") },

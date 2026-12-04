@@ -49,6 +49,7 @@ func LocateCheckout(ctx context.Context, database *gorm.DB, directory string) (C
 }
 
 // enclosingModule walks up from directory to the nearest go.mod and returns its directory and module path.
+// It stops at a Git root: a go.mod above the repository belongs to another project.
 func enclosingModule(directory string) (string, string, bool, error) {
 	for current := directory; ; current = filepath.Dir(current) {
 		modPath := filepath.Join(current, "go.mod")
@@ -66,7 +67,7 @@ func enclosingModule(directory string) (string, string, bool, error) {
 		if !errors.Is(err, os.ErrNotExist) {
 			return "", "", false, fmt.Errorf("read %s: %w", modPath, err)
 		}
-		if filepath.Dir(current) == current {
+		if isGitRoot(current) || filepath.Dir(current) == current {
 			return "", "", false, nil
 		}
 	}
