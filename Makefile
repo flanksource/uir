@@ -69,7 +69,7 @@ install: web-build ## Build the UIR CLI with embedded browser assets into GOBIN
 
 .PHONY: web-build
 web-build: ## Build embedded browser assets
-	VITE_UIR_VERSION=$(VERSION) pnpm --dir web run build
+	VITE_UIR_VERSION=$(VERSION) go generate ./web
 
 .PHONY: docs-dev
 docs-dev: ## Start the Vocs documentation site
