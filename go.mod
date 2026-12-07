@@ -10,7 +10,7 @@ require (
 	github.com/flanksource/commons-db v0.1.94-0.20261129144351-3fc60cfa487d
 	github.com/flanksource/commons-db/cmd/query v0.1.93
 	github.com/flanksource/gavel v0.0.80-0.20261125042012-0c61ab5112eb
-	github.com/flanksource/sqlglot-go v1.7.2-0.20261129095649-51238d4543ac
+	github.com/flanksource/sqlglot-go v1.7.10-0.20261207104732-4483620f8070
 	github.com/go-json-experiment/json v0.0.0-20260820222146-c27c302e5fc3
 	github.com/google/go-cmp v0.7.0
 	github.com/google/pprof v0.0.0-20260802141513-ef3492d7dac3
