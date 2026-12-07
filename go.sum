@@ -328,6 +328,8 @@ github.com/flanksource/sandbox-runtime v1.0.2 h1:dEaVyUpeaCAn3GOiWcNDrPguaey1Gx9
 github.com/flanksource/sandbox-runtime v1.0.2/go.mod h1:x5Ywc1MrP3lTgmj0VUCeFJzrDZ3mBhBV4Gdc/ioV76M=
 github.com/flanksource/sqlglot-go v1.7.2-0.20261129095649-51238d4543ac h1:T+ioUWWgXxgI/+tQXPwxrwhyz9PKZbD4ONaindD6PPM=
 github.com/flanksource/sqlglot-go v1.7.2-0.20261129095649-51238d4543ac/go.mod h1:oPl24cgmSRaSHLTXTkhIqBrTdo4U6OnkYskOWSCf1Z4=
+github.com/flanksource/sqlglot-go v1.7.10-0.20261207104732-4483620f8070 h1:zHrpbfo6WCIvUd+kVVM7bWLFSsHaVeMCF4XmdPVBIII=
+github.com/flanksource/sqlglot-go v1.7.10-0.20261207104732-4483620f8070/go.mod h1:eHZBFZINPqBROY0UGUaf5GMA+uuQD6kkAt/inxlOxNI=
 github.com/frankban/quicktest v1.14.6 h1:7Xjx+VpznH+oBnejlPUj8oUpdxnVs4f8XU8WnHkI4W8=
 github.com/frankban/quicktest v1.14.6/go.mod h1:4ptaffx2x8+WTWXmUCuVU6aPUX1/Mz7zb5vbUoiM6w0=
 github.com/fsnotify/fsnotify v1.10.1 h1:b0/UzAf9yR5rhf3RPm9gf3ehBPpf0oZKIjtpKrx59Ho=

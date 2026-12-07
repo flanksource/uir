@@ -38,6 +38,16 @@ var _ = Describe("migration access analysis", func() {
 		Entry("PostgreSQL create", "postgres", "CREATE FUNCTION public.mask_pan() RETURNS integer AS $$SELECT 0;$$ LANGUAGE SQL;", "public.mask_pan"),
 		Entry("PostgreSQL drop", "postgres", "DROP FUNCTION IF EXISTS public.mask_pan(integer);", "public.mask_pan"))
 
+	It("treats SQL Server statistics maintenance as a table read in migration lint", func() {
+		analysis, err := sql.AnalyzeMigration("UPDATE STATISTICS dbo.Orders WITH FULLSCAN;", "tsql", "")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(analysis.Issues).To(BeEmpty())
+		Expect(analysis.Accesses).To(ConsistOf(And(
+			HaveField("Kind", access.Read),
+			HaveField("Object", access.Object{Schema: "dbo", Name: "Orders"}),
+		)))
+	})
+
 	It("reports opaque dynamic SQL while retaining accesses from later statements", func() {
 		analysis, err := sql.AnalyzeMigration("EXEC(@sql);\nGO\nDELETE FROM dbo.ledger;", "tsql", "")
 		Expect(err).NotTo(HaveOccurred())
