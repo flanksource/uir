@@ -29,7 +29,7 @@ Every snapshot records `coverage_deterministic`: whether extracting the same com
 
 Dirty Git-backed snapshots use `git-{full commit}-dirty-{latest UTC file mtime}` as their revision, including when a linked local dependency makes an otherwise clean parent dirty. `git_commit` separately records the raw commit. Older snapshots remain readable but report dependencies as not captured until reindexed. The Explorer Dependencies pane opens linked target snapshots directly, including historical snapshots; dirty source bytes are stored so later local edits do not change what those snapshots show.
 
-The CLI selects a nonempty `--dsn`, then `UIR_DSN`, then SQLite at `~/.config/uir/uir.db`, creating the default directory if needed. Existing databases at other paths are not moved. Plain `.db` paths, `sqlite://` URLs, and PostgreSQL DSNs are supported. See the [CLI configuration reference](cli.md) for schema and profiling options. The database owner is `storage.UirDB`; its embedded HCL is applied to the selected target before queries or indexing.
+The CLI selects a nonempty `--dsn`, then `UIR_DSN`, then SQLite at `$XDG_DATA_HOME/uir/uir.db`, creating the default directory if needed. Existing databases at other paths are not moved. Plain `.db` paths, `sqlite://` URLs, and PostgreSQL DSNs are supported. See the [CLI configuration reference](cli.md) for schema and profiling options. The database owner is `storage.UirDB`; its embedded HCL is applied to the selected target before queries or indexing.
 
 ## Module API
 

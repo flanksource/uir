@@ -10,6 +10,11 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/flanksource/commons/xdg"
+
+	"github.com/spf13/cobra"
+	"gorm.io/gorm"
+
 	"github.com/flanksource/clicky"
 	"github.com/flanksource/clicky/entity"
 	"github.com/flanksource/clicky/extensions"
@@ -18,8 +23,6 @@ import (
 	"github.com/flanksource/commons/properties"
 	"github.com/flanksource/uir/storage"
 	"github.com/flanksource/uir/storage/taskruns"
-	"github.com/spf13/cobra"
-	"gorm.io/gorm"
 )
 
 // Build metadata is set at link time by make binary and make install.
@@ -90,7 +93,7 @@ func newRootCommand(runtime *commandRuntime) *cobra.Command {
 		Version:      fmt.Sprintf("%s (git: %s, built: %s)", version, gitCommit, buildDate),
 		SilenceUsage: true,
 	}
-	root.PersistentFlags().StringVar(&runtime.DSN, "dsn", "", "PostgreSQL DSN, sqlite:// URL, or .db path (default $"+dsnEnv+", then ~/.config/uir/uir.db)")
+	root.PersistentFlags().StringVar(&runtime.DSN, "dsn", "", "PostgreSQL DSN, sqlite:// URL, or .db path (default $"+dsnEnv+", then $XDG_DATA_HOME/uir/uir.db)")
 	root.PersistentFlags().StringVar(&runtime.Schema, "schema", "", "PostgreSQL schema (default $"+schemaEnv+")")
 	bindProfileFlags(root, runtime)
 	properties.BindFlags(root.PersistentFlags())
@@ -156,11 +159,10 @@ func (runtime *commandRuntime) open(ctx context.Context) error {
 		runtime.Schema = os.Getenv(schemaEnv)
 	}
 	if runtime.DSN == "" {
-		home, err := os.UserHomeDir()
+		directory, err := xdg.DataDir("uir")
 		if err != nil {
-			return fmt.Errorf("find home directory for UIR database: %w", err)
+			return err
 		}
-		directory := filepath.Join(home, ".config", "uir")
 		if err := os.MkdirAll(directory, 0o700); err != nil {
 			return fmt.Errorf("create UIR data directory %q: %w", directory, err)
 		}
