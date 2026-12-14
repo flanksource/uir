@@ -6,7 +6,7 @@ require (
 	github.com/alecthomas/participle/v2 v2.1.4
 	github.com/bmatcuk/doublestar/v4 v4.10.0
 	github.com/flanksource/clicky v1.21.101
-	github.com/flanksource/commons v1.65.0
+	github.com/flanksource/commons v1.67.0
 	github.com/flanksource/commons-db v0.1.94-0.20261129144351-3fc60cfa487d
 	github.com/flanksource/commons-db/cmd/query v0.1.93
 	github.com/flanksource/gavel v0.0.80-0.20261125042012-0c61ab5112eb
