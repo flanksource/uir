@@ -11,9 +11,12 @@ import (
 	"runtime/debug"
 	"sync"
 
-	"github.com/flanksource/uir/storage"
+	"github.com/flanksource/commons/xdg"
+
 	"github.com/onsi/ginkgo/v2"
 	"github.com/onsi/gomega"
+
+	"github.com/flanksource/uir/storage"
 )
 
 // migrationEngines are the modules whose version decides the schema a
@@ -74,7 +77,7 @@ func loadSQLiteTemplate() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	cache, err := os.UserCacheDir()
+	cache, err := xdg.CacheDir()
 	if err != nil {
 		return nil, fmt.Errorf("locate the cache directory for the SQLite template: %w", err)
 	}

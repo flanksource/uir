@@ -4,7 +4,7 @@ The following persistent options apply to UIR commands. Run `uir --help` or `uir
 
 | Option | Environment | Default and effect |
 | --- | --- | --- |
-| `--dsn <string>` | `UIR_DSN` | Database connection: a PostgreSQL DSN, `sqlite://` URL, or `.db` path. A nonempty flag takes precedence over the environment variable; if both are empty, UIR uses `~/.config/uir/uir.db` and creates its parent directory. Other SQLite paths need an existing parent directory. |
+| `--dsn <string>` | `UIR_DSN` | Database connection: a PostgreSQL DSN, `sqlite://` URL, or `.db` path. A nonempty flag takes precedence over the environment variable; if both are empty, UIR uses `$XDG_DATA_HOME/uir/uir.db` and creates its parent directory. Other SQLite paths need an existing parent directory. |
 | `--schema <string>` | `UIR_SCHEMA` | PostgreSQL schema. A nonempty flag takes precedence over the environment variable; if both are empty, UIR uses `public`. A non-default schema requires PostgreSQL. |
 | `--cpuprofile <path>` | — | Empty by default. Write a CPU profile for the command to the specified file. |
 | `--memprofile <path>` | — | Empty by default. Write a heap profile after garbage collection when the command ends. |

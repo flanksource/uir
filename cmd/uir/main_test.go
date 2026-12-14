@@ -18,16 +18,17 @@ import (
 )
 
 var _ = Describe("UIR module CLI", func() {
-	It("stores the default database under the home config directory", func(ctx SpecContext) {
+	It("stores the default database under the XDG data directory", func(ctx SpecContext) {
 		home := GinkgoT().TempDir()
 		GinkgoT().Setenv("HOME", home)
+		GinkgoT().Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
 		GinkgoT().Setenv(dsnEnv, "")
 		GinkgoT().Setenv(schemaEnv, "")
 		runtime := &commandRuntime{}
 		_, err := runtime.Database(ctx)
 		Expect(err).ToNot(HaveOccurred())
 		DeferCleanup(func() { Expect(runtime.Close()).To(Succeed()) })
-		Expect(runtime.DSN).To(Equal(filepath.Join(home, ".config", "uir", "uir.db")))
+		Expect(runtime.DSN).To(Equal(filepath.Join(home, "data", "uir", "uir.db")))
 		_, err = os.Stat(runtime.DSN)
 		Expect(err).ToNot(HaveOccurred())
 	})
@@ -37,6 +38,7 @@ var _ = Describe("UIR module CLI", func() {
 		BeforeEach(func() {
 			home = GinkgoT().TempDir()
 			GinkgoT().Setenv("HOME", home)
+			GinkgoT().Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
 			envDSN = filepath.Join(GinkgoT().TempDir(), "env.db")
 			flagDSN = filepath.Join(GinkgoT().TempDir(), "flag.db")
 			GinkgoT().Setenv(dsnEnv, envDSN)
@@ -51,12 +53,12 @@ var _ = Describe("UIR module CLI", func() {
 			return runtime, err
 		}
 
-		It("opens UIR_DSN when --dsn is absent instead of the home config database", func(ctx SpecContext) {
+		It("opens UIR_DSN when --dsn is absent instead of the XDG data database", func(ctx SpecContext) {
 			runtime, err := openWithArgs(ctx)
 			Expect(err).ToNot(HaveOccurred())
 			Expect(runtime.DSN).To(Equal(envDSN))
 			Expect(envDSN).To(BeAnExistingFile())
-			Expect(filepath.Join(home, ".config", "uir", "uir.db")).ToNot(BeAnExistingFile())
+			Expect(filepath.Join(home, "data", "uir", "uir.db")).ToNot(BeAnExistingFile())
 		})
 
 		It("opens the --dsn flag over UIR_DSN", func(ctx SpecContext) {
