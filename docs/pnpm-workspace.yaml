@@ -9,4 +9,4 @@ allowBuilds:
   vue-demi: true
 
 minimumReleaseAgeExclude:
-  - '@flanksource/facet@0.1.74'
+  - '@flanksource/*'
