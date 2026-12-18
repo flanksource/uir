@@ -113,9 +113,13 @@ func managedSchemaDigest(db *gorm.DB) (string, error) {
 		return "", err
 	}
 	h := sha256.New()
-	fmt.Fprintf(h, "v1\x00%s\x00%v\x00", symbolhandle.Layout, symbolhandle.BuiltinKinds())
+	if _, err := fmt.Fprintf(h, "v1\x00%s\x00%v\x00", symbolhandle.Layout, symbolhandle.BuiltinKinds()); err != nil {
+		return "", err
+	}
 	for _, statement := range ddl {
-		fmt.Fprintf(h, "%s\x00", statement)
+		if _, err := fmt.Fprintf(h, "%s\x00", statement); err != nil {
+			return "", err
+		}
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }

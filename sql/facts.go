@@ -306,7 +306,7 @@ func appendOnce(names []string, name string) []string {
 }
 
 func (f *SQLFacts) record(event *analysis.Event, table string) error {
-	ref, mode, tables := event.Ref, event.Mode, f.Tables
+	ref, mode := event.Ref, event.Mode
 	switch ref.NodeType {
 	case "table":
 		t := TableAccess{Name: table, Mode: mode}
@@ -325,9 +325,10 @@ func (f *SQLFacts) record(event *analysis.Event, table string) error {
 		for _, param := range event.Parameters {
 			t.Parameters = append(t.Parameters, ParameterAccess(param))
 		}
-		f.Tables = append(tables, t)
+		f.Tables = append(f.Tables, t)
 		return nil
 	case "column":
+		tables := f.Tables
 		// SQL names are case-insensitive: a column qualified as ASPOLICY.X
 		// belongs to the AsPolicy the FROM names.
 		i := slices.IndexFunc(tables, func(t TableAccess) bool { return strings.EqualFold(t.Name, table) && t.Mode == mode })
