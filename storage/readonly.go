@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/url"
@@ -20,24 +21,7 @@ func OpenReadOnly(ctx context.Context, options DBOptions) (*gorm.DB, error) {
 	if strings.TrimSpace(options.DSN) == "" {
 		return nil, errors.New("UIR database DSN is required")
 	}
-	connection := options.DSN
-	if strings.HasPrefix(strings.ToLower(connection), "sqlite://") || strings.EqualFold(filepath.Ext(strings.Split(connection, "?")[0]), ".db") {
-		if options.Schema != "" && options.Schema != defaultSchema {
-			return nil, fmt.Errorf("SQLite does not support schema %q", options.Schema)
-		}
-		var err error
-		connection, err = sqliteReadOnlyDSN(connection)
-		if err != nil {
-			return nil, err
-		}
-	} else if options.Schema != "" && options.Schema != defaultSchema {
-		var err error
-		connection, err = commonsmigrate.ConnectionForSchema(connection, options.Schema)
-		if err != nil {
-			return nil, fmt.Errorf("scope UIR PostgreSQL connection: %w", err)
-		}
-	}
-	database, err := commonsdb.NewGorm(connection, commonsdb.DefaultGormConfig())
+	database, err := openReadOnlyConnection(options)
 	if err != nil {
 		return nil, fmt.Errorf("open existing UIR database: %w", err)
 	}
@@ -70,6 +54,48 @@ func OpenReadOnly(ctx context.Context, options DBOptions) (*gorm.DB, error) {
 	return database, nil
 }
 
+func openReadOnlyConnection(options DBOptions) (*gorm.DB, error) {
+	connection := options.DSN
+	if strings.HasPrefix(strings.ToLower(connection), "sqlite://") || strings.EqualFold(filepath.Ext(strings.Split(connection, "?")[0]), ".db") {
+		if options.Schema != "" && options.Schema != defaultSchema {
+			return nil, fmt.Errorf("SQLite does not support schema %q", options.Schema)
+		}
+		return openReadOnlySQLite(connection)
+	}
+	if options.Schema != "" && options.Schema != defaultSchema {
+		var err error
+		connection, err = commonsmigrate.ConnectionForSchema(connection, options.Schema)
+		if err != nil {
+			return nil, fmt.Errorf("scope UIR PostgreSQL connection: %w", err)
+		}
+	}
+	return commonsdb.NewGorm(connection, commonsdb.DefaultGormConfig())
+}
+
+func openReadOnlySQLite(connection string) (*gorm.DB, error) {
+	dsn, err := sqliteReadOnlyDSN(connection)
+	if err != nil {
+		return nil, err
+	}
+	// The generic SQLite opener enables WAL, which writes to rollback-journal databases.
+	pool, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	pool.SetMaxOpenConns(1)
+	pool.SetMaxIdleConns(1)
+	database, err := commonsdb.NewSQLiteGorm(pool)
+	if err != nil {
+		return nil, errors.Join(err, pool.Close())
+	}
+	for _, plugin := range []gorm.Plugin{commonsdb.NewServerTimingPlugin(), commonsdb.NewSQLStatementPlugin()} {
+		if err := database.Use(plugin); err != nil {
+			return nil, errors.Join(err, pool.Close())
+		}
+	}
+	return database, nil
+}
+
 func sqliteReadOnlyDSN(connection string) (string, error) {
 	pathAndQuery := strings.TrimPrefix(connection, "sqlite://")
 	path, rawQuery, _ := strings.Cut(pathAndQuery, "?")
@@ -92,5 +118,7 @@ func sqliteReadOnlyDSN(connection string) (string, error) {
 		return "", fmt.Errorf("parse SQLite DSN query: %w", err)
 	}
 	query.Set("mode", "ro")
-	return "sqlite://" + (&url.URL{Scheme: "file", Path: absolute, RawQuery: query.Encode()}).String(), nil
+	query.Add("_pragma", "foreign_keys(1)")
+	query.Add("_pragma", "busy_timeout(5000)")
+	return (&url.URL{Scheme: "file", Path: absolute, RawQuery: query.Encode()}).String(), nil
 }
