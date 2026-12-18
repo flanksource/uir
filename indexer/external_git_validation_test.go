@@ -8,6 +8,18 @@ import (
 )
 
 var _ = Describe("Git-backed external publication validation", func() {
+	It("refuses a manifest binding with a fixed repository or missing commit", func() {
+		pub := prodPublication("input", "100")
+		pub.Options.ManifestGit = true
+		pub.Documents[0].GitPath = "rules/entity.xml"
+		Expect(pub.validate()).To(MatchError(ContainSubstring("manifest Git binding")))
+		pub.Options.GitCommit = strings.Repeat("b", 40)
+		pub.Location.RepositoryURI = "file:///example.git"
+		Expect(pub.validate()).To(MatchError(ContainSubstring("manifest Git binding")))
+		pub.Location.RepositoryURI = ""
+		Expect(pub.validate()).To(Succeed())
+	})
+
 	DescribeTable("rejects incomplete bindings and paths outside the repository", func(repository, commit, path, message string) {
 		publication := prodPublication("input", "100")
 		publication.Location.RepositoryURI = repository

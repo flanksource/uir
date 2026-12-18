@@ -56,6 +56,9 @@ type symbolPlan struct {
 func planSymbols(ctx context.Context, database *gorm.DB, snapshots [2]uuid.UUID, files []changedFile, visibility Visibility, stat bool) (*symbolPlan, error) {
 	plan := &symbolPlan{keyed: keyedPackages(files), sites: map[int64]*definitionSites{}, classes: map[int64]Class{}, read: map[*fileSide]bool{}}
 	for side, snapshot := range snapshots {
+		if snapshot == uuid.Nil {
+			continue
+		}
 		symbols, err := storage.EffectiveSymbols(ctx, database, snapshot)
 		if err != nil {
 			return nil, err

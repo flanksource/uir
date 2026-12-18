@@ -61,6 +61,8 @@ type PatchOptions struct {
 	Visibility  Visibility
 	ChangeTypes ChangeTypes
 	Stat        bool
+	// Edits reports each row's symbol id, edit fingerprint, and effect delta (see Row.Edit).
+	Edits bool
 }
 
 // DiffPatch compares the two sides of a git patch symbol by symbol, without an index: each side's bytes
@@ -123,7 +125,7 @@ func DiffPatch(ctx context.Context, options PatchOptions) (Result, error) {
 		lines := attributeLines(ctx, files, pairings, inline, inline)
 		attribution = &lines
 	}
-	rows, err := buildRows(files, pairings, attribution, markers, rowFilter{visibility: visibility, changeTypes: changeTypes}, TokenizerGo)
+	rows, err := buildRows(files, pairings, attribution, markers, rowFilter{visibility: visibility, changeTypes: changeTypes, edits: options.Edits}, TokenizerGo)
 	if err != nil {
 		return Result{}, err
 	}
