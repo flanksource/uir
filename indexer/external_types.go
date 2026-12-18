@@ -96,6 +96,10 @@ var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // hash.
 func (publication Publication) validate() error {
 	switch {
+	case publication.Options.NonGit && publication.Options.Historical && strings.TrimSpace(publication.Revision) == "":
+		return errors.New("non-Git historical publication requires a revision")
+	case publication.Options.ManifestGit && (publication.Location.RepositoryURI != "" || publication.Options.GitCommit == ""):
+		return errors.New("manifest Git binding requires options.git_commit and no location.repository_uri")
 	case publication.RootKey == "":
 		return errors.New("root_key is required")
 	case strings.TrimSpace(publication.Name) == "":
@@ -124,7 +128,7 @@ func (publication Publication) validate() error {
 	}
 	paths := make(map[string]bool, len(publication.Documents))
 	for _, document := range publication.Documents {
-		if document.GitPath != "" && (publication.Location.RepositoryURI == "" || publication.Options.GitCommit == "") {
+		if document.GitPath != "" && !publication.Options.ManifestGit && (publication.Location.RepositoryURI == "" || publication.Options.GitCommit == "") {
 			return fmt.Errorf("document %q: git_path requires location.repository_uri and options.git_commit", document.PathKey)
 		}
 		if paths[document.PathKey] {

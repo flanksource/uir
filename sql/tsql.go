@@ -46,7 +46,7 @@ func (f *fileLowering) tsqlStatements(nodes []access.Node) []uir.Statement {
 // condition accesses then the guard over what it governs; a TRY over its
 // CATCH.
 func (f *fileLowering) tsqlNode(node access.Node) []uir.Statement {
-	stmts := accessStatements(node.Accesses, site{path: f.path, line: node.Line, text: node.Text})
+	stmts := accessStatements(node.Accesses, site{path: f.path, line: node.Line, text: node.Text, analysis: node.Analysis})
 	switch node.Kind {
 	case access.StatementNode:
 		return append(stmts, f.tsqlStatements(node.Dynamic)...)

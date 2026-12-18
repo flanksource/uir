@@ -58,6 +58,9 @@ func (pipeline *Pipeline) MissingHeads(ctx context.Context) ([]MissingHead, erro
 	if pipeline == nil || pipeline.database == nil {
 		return nil, errors.New("UIR query database is required")
 	}
+	if pipeline.options.pinned != nil {
+		return nil, nil
+	}
 	var roots []storage.ModuleRoot
 	if err := pipeline.database.WithContext(ctx).Order("root_key").Find(&roots).Error; err != nil {
 		return nil, fmt.Errorf("load module roots: %w", err)
@@ -89,6 +92,9 @@ func (pipeline *Pipeline) MissingHeads(ctx context.Context) ([]MissingHead, erro
 // cache generation, since only a publication or registration changes it; a selection by location
 // reads the filesystem to canonicalize the path, so it is made every time.
 func (pipeline *Pipeline) moduleScopes(ctx context.Context, options ModuleScopeOptions, allHeads bool) (moduleScopeSelection, error) {
+	if pinned := pipeline.options.pinned; pinned != nil {
+		return pinned.subset(options)
+	}
 	if len(options.SnapshotIDs) > 0 {
 		if options.SnapshotID != "" || options.RootKey != "" || options.Location != "" {
 			return moduleScopeSelection{}, errors.New("snapshot set cannot be combined with another scope")

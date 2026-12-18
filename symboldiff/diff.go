@@ -20,6 +20,9 @@ type selectedSide struct {
 }
 
 func (side selectedSide) info() Side {
+	if side.snapshot.ID == uuid.Nil {
+		return Side{Commit: side.commit}
+	}
 	return Side{Commit: side.commit, SnapshotID: side.snapshot.ID.String(), WorktreeState: string(side.snapshot.WorktreeState)}
 }
 
@@ -27,7 +30,7 @@ func (side selectedSide) info() Side {
 // overrides), their changed files, symbols classified by identity from symbol deltas, and with Stat
 // the line counts of every symbol from hash-verified Git blobs. An external root's revisions are the
 // producer's published revisions: each selects its newest import or historical snapshot, and line
-// counts come from the blobs the publication stored.
+// counts come from verified Git bindings or stored blobs.
 func Diff(ctx context.Context, database *gorm.DB, options Options) (Result, error) {
 	visibility, err := ParseVisibility(string(options.Visibility))
 	if err != nil {
@@ -55,7 +58,7 @@ func Diff(ctx context.Context, database *gorm.DB, options Options) (Result, erro
 	if err != nil {
 		return Result{}, err
 	}
-	files, pairings, markers, err := compareSnapshots(ctx, database, [2]selectedSide{before, after}, visibility, options.Stat || options.EmitPatch)
+	files, pairings, markers, err := compareSnapshots(ctx, database, [2]selectedSide{before, after}, visibility, options.Stat || options.EmitPatch || options.Edits)
 	if err != nil {
 		return Result{}, err
 	}
@@ -65,19 +68,27 @@ func Diff(ctx context.Context, database *gorm.DB, options Options) (Result, erro
 	}
 	result := Result{RootKey: scope.root.RootKey, From: before.info(), To: after.info(), Visibility: visibility, ChangeTypes: changeTypes, Stat: options.Stat, Packages: []PackageDiff{}}
 	if options.EmitPatch {
-		result.Patch, err = snapshotPatch(ctx, database, scope, files, pairings, markers, [2]selectedSide{before, after}, rowFilter{visibility: visibility, changeTypes: changeTypes})
+		result.Patch, err = snapshotPatch(ctx, scope, files, pairings, markers, [2]selectedSide{before, after}, rowFilter{visibility: visibility, changeTypes: changeTypes, edits: options.Edits})
 		if err != nil {
 			return Result{}, err
 		}
 	}
 	var attribution *lineAttribution
 	var manifests []FileDiff
+	if scope.external && (options.Stat || options.Edits) {
+		for i, side := range [2]selectedSide{before, after} {
+			reader := [2]storage.GitSourceReader{options.GitReaderFrom, options.GitReaderTo}[i]
+			if err := readExternalSide(ctx, database, side, files, i, scope, reader); err != nil {
+				return Result{}, err
+			}
+		}
+	}
 	if options.Stat {
-		if attribution, manifests, err = statLines(ctx, database, scope, files, pairings, [2]selectedSide{before, after}, &result); err != nil {
+		if attribution, manifests, err = statLines(ctx, scope, files, pairings, [2]selectedSide{before, after}, &result); err != nil {
 			return Result{}, err
 		}
 	}
-	rows, err := buildRows(files, pairings, attribution, markers, rowFilter{visibility: visibility, changeTypes: changeTypes}, scope.tokenizer())
+	rows, err := buildRows(files, pairings, attribution, markers, rowFilter{visibility: visibility, changeTypes: changeTypes, edits: options.Edits}, scope.tokenizer())
 	if err != nil {
 		return Result{}, err
 	}
@@ -86,10 +97,19 @@ func Diff(ctx context.Context, database *gorm.DB, options Options) (Result, erro
 }
 
 func selectSides(ctx context.Context, database *gorm.DB, scope rootScope, resolution Resolution, options Options) (selectedSide, selectedSide, error) {
+	if options.AbsentFrom || options.AbsentTo {
+		if !scope.external || options.AbsentFrom && options.AbsentTo || options.AbsentFrom && options.SnapshotFrom != "" || options.AbsentTo && options.SnapshotTo != "" {
+			return selectedSide{}, selectedSide{}, errors.New("only one external side without a snapshot override can be absent")
+		}
+	}
 	var sides [2]selectedSide
 	for index, request := range []struct{ commit, override, flag string }{
 		{resolution.From, options.SnapshotFrom, "--snapshot-from"}, {resolution.To, options.SnapshotTo, "--snapshot-to"},
 	} {
+		if [2]bool{options.AbsentFrom, options.AbsentTo}[index] {
+			sides[index].commit = request.commit
+			continue
+		}
 		var snapshot storage.ModuleSnapshot
 		var err error
 		if options.AutoIndex && request.override == "" {
@@ -106,7 +126,7 @@ func selectSides(ctx context.Context, database *gorm.DB, scope rootScope, resolu
 		}
 		sides[index] = selectedSide{commit: request.commit, snapshot: snapshot}
 	}
-	if sides[0].snapshot.ConfigurationHash != sides[1].snapshot.ConfigurationHash {
+	if !options.AbsentFrom && !options.AbsentTo && sides[0].snapshot.ConfigurationHash != sides[1].snapshot.ConfigurationHash {
 		return selectedSide{}, selectedSide{}, fmt.Errorf("snapshots %s and %s were indexed under different configuration hashes (%s, %s), so their shape and body hashes are not comparable",
 			sides[0].snapshot.ID, sides[1].snapshot.ID, sides[0].snapshot.ConfigurationHash, sides[1].snapshot.ConfigurationHash)
 	}
@@ -148,6 +168,9 @@ func autoIndex(ctx context.Context, database *gorm.DB, scope rootScope, commit s
 func compareSnapshots(ctx context.Context, database *gorm.DB, sides [2]selectedSide, visibility Visibility, stat bool) ([]changedFile, []*pairing, coverageMarkers, error) {
 	var headers [2]map[string]storage.ActiveDocument
 	for index, side := range sides {
+		if side.snapshot.ID == uuid.Nil {
+			continue
+		}
 		var err error
 		if headers[index], err = storage.ActiveDocuments(ctx, database, side.snapshot.ID, storage.ActiveDocumentOptions{}); err != nil {
 			return nil, nil, coverageMarkers{}, err
@@ -191,11 +214,41 @@ func unreadMoveSides(candidates [][2]*pairing) map[*fileSide]bool {
 	return unread
 }
 
+func readExternalSide(ctx context.Context, db *gorm.DB, side selectedSide, files []changedFile, index int, scope rootScope, reader storage.GitSourceReader) error {
+	if side.snapshot.ID == uuid.Nil {
+		return nil
+	}
+	request := storage.ExternalSources{Snapshot: side.snapshot, GitReader: reader}
+	for _, location := range scope.locations {
+		if location.ID == side.snapshot.LocationID {
+			request.Location = location
+			break
+		}
+	}
+	if request.Location.ID == uuid.Nil {
+		return fmt.Errorf("snapshot %s has no registered location", side.snapshot.ID)
+	}
+	var documents []*fileSide
+	for _, file := range files {
+		if doc := file.sides()[index]; doc != nil {
+			request.Revisions = append(request.Revisions, doc.active.Source)
+			documents = append(documents, doc)
+		}
+	}
+	for i, read := range storage.ReadExternalSources(ctx, db, request) {
+		if read.Err != nil {
+			return read.Err
+		}
+		documents[i].source = read.Content
+	}
+	return nil
+}
+
 // statLines locates both commits' checkouts, attributes lines, and compares the manifests. A missing
 // checkout fails every file's line counts, and the result says why. An external root's bytes are its
 // stored blobs, and it has no manifests.
-func statLines(ctx context.Context, database *gorm.DB, scope rootScope, files []changedFile, pairings []*pairing, sides [2]selectedSide, result *Result) (*lineAttribution, []FileDiff, error) {
-	sources := [2]blobSource{newBlobSource(ctx, database, scope, sides[0].commit), newBlobSource(ctx, database, scope, sides[1].commit)}
+func statLines(ctx context.Context, scope rootScope, files []changedFile, pairings []*pairing, sides [2]selectedSide, result *Result) (*lineAttribution, []FileDiff, error) {
+	sources := [2]blobSource{newBlobSource(ctx, scope, sides[0].commit), newBlobSource(ctx, scope, sides[1].commit)}
 	result.From.Checkout, result.To.Checkout = sources[0].checkout, sources[1].checkout
 	attribution := attributeLines(ctx, files, pairings, sources[0], sources[1])
 	if err := errors.Join(sources[0].err, sources[1].err); err != nil {
@@ -279,6 +332,9 @@ func buildRows(files []changedFile, pairings []*pairing, attribution *lineAttrib
 		row, err := newRow(pair, class, markers.ofPairing(pair), tokenizer)
 		if err != nil {
 			return nil, err
+		}
+		if filter.edits {
+			row = withEdit(row, pair, tokenizer)
 		}
 		row.Lines = count
 		reported, visible := pair.reported(), pair.visibleAs(filter.visibility, class) && filter.changeTypes.shows(class)

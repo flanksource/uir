@@ -79,7 +79,7 @@ func snapshotRenames(ctx context.Context, database *gorm.DB, scope rootScope, fi
 		if pair.class == ClassAdded {
 			side = 1
 		}
-		source := newBlobSource(ctx, database, scope, sides[side].commit)
+		source := newBlobSource(ctx, scope, sides[side].commit)
 		content, err := source.read(ctx, e.file)
 		if err != nil {
 			return nil, err
@@ -89,7 +89,7 @@ func snapshotRenames(ctx context.Context, database *gorm.DB, scope rootScope, fi
 	return pairRenames(files, pairs)
 }
 
-func snapshotPatch(ctx context.Context, database *gorm.DB, scope rootScope, files []changedFile, pairs []*pairing, markers coverageMarkers, sides [2]selectedSide, filter rowFilter) ([]byte, error) {
+func snapshotPatch(ctx context.Context, scope rootScope, files []changedFile, pairs []*pairing, markers coverageMarkers, sides [2]selectedSide, filter rowFilter) ([]byte, error) {
 	if scope.external {
 		return nil, scope.errExternal("patch output requires Git hunks")
 	}
@@ -98,7 +98,7 @@ func snapshotPatch(ctx context.Context, database *gorm.DB, scope rootScope, file
 			if doc == nil {
 				continue
 			}
-			source := newBlobSource(ctx, database, scope, sides[side].commit)
+			source := newBlobSource(ctx, scope, sides[side].commit)
 			content, err := source.read(ctx, doc)
 			if err != nil {
 				return nil, err

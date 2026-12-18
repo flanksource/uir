@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/flanksource/commons/collections"
+	"github.com/flanksource/uir/storage"
 )
 
 // Visibility selects which rows a diff reports. A row is kept when the symbol's visibility on either
@@ -78,6 +79,7 @@ func (types ChangeTypes) shows(class Class) bool {
 type rowFilter struct {
 	visibility  Visibility
 	changeTypes ChangeTypes
+	edits       bool
 }
 
 // Class is how a symbol changed between the two commits. Of a symbol on both sides, the class names the
@@ -129,17 +131,23 @@ const (
 // Options selects the root, the revisions to compare, and what the diff reports.
 type Options struct {
 	EmitPatch bool
-	RootKey   string
+	// Edits reports each row's symbol id, edit fingerprint, and effect delta (see Row.Edit). Edit needs
+	// the source of both sides, which Stat reads.
+	Edits   bool
+	RootKey string
 	// Revisions is what git diff takes: one spec (A..B, A.., ..B, A...B, A^!, A^-n, or a single
 	// revision, compared against the worktree) or two revisions. pr:N names a pull request's head.
 	Revisions    []string
 	SnapshotFrom string
 	SnapshotTo   string
-	Visibility   Visibility
-	ChangeTypes  ChangeTypes
-	Stat         bool
-	AutoIndex    bool
-	IncludeTests bool
+	// Explicit absence applies only to external roots missing from one manifest.
+	AbsentFrom, AbsentTo       bool
+	GitReaderFrom, GitReaderTo storage.GitSourceReader `json:"-"`
+	Visibility                 Visibility
+	ChangeTypes                ChangeTypes
+	Stat                       bool
+	AutoIndex                  bool
+	IncludeTests               bool
 	// TaskContext bounds the module-index run AutoIndex starts for a missing commit snapshot. The run
 	// outlives the diff's own context, which bounds only the wait, so a diff that goes away neither
 	// stops an index another diff of the commit is waiting on nor leaves it half done.
@@ -236,6 +244,13 @@ type Row struct {
 	Coverage    []string   `json:"coverage,omitempty"`
 	Group       string     `json:"group,omitempty"`
 	Note        string     `json:"note,omitempty"`
+	// SymbolID is the canonical id of the symbol: the new side's, or the old side's when it was removed.
+	SymbolID string `json:"symbol_id,omitempty"`
+	// Edit fingerprints the changed lines of a symbol whose source was read on both sides.
+	Edit *Edit `json:"edit,omitempty"`
+	// EffectsAdded and EffectsRemoved are the effects the declaration itself gained and lost.
+	EffectsAdded   []string `json:"effects_added,omitempty"`
+	EffectsRemoved []string `json:"effects_removed,omitempty"`
 	// MovedAway marks the copy of a row reported under the file a symbol left: a symbol declared in
 	// another file on the new side is reported under both files. Its lines count under the new file only.
 	MovedAway bool `json:"moved_away,omitempty"`

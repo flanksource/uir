@@ -21,6 +21,7 @@ const DefaultDocumentCache = 4096
 type PipelineOption func(*pipelineOptions)
 
 type pipelineOptions struct {
+	pinned    *moduleScopeSelection
 	documents int
 	slow      time.Duration
 	logf      func(format string, arguments ...any)

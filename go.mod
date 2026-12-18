@@ -10,7 +10,7 @@ require (
 	github.com/flanksource/commons-db v0.1.94-0.20261129144351-3fc60cfa487d
 	github.com/flanksource/commons-db/cmd/query v0.1.93
 	github.com/flanksource/gavel v0.0.80-0.20261125042012-0c61ab5112eb
-	github.com/flanksource/sqlglot-go v1.7.10-0.20261207104732-4483620f8070
+	github.com/flanksource/sqlglot-go v1.7.21-0.20261218102539-2c6325367021
 	github.com/go-json-experiment/json v0.0.0-20260820222146-c27c302e5fc3
 	github.com/google/go-cmp v0.7.0
 	github.com/google/pprof v0.0.0-20260802141513-ef3492d7dac3
@@ -24,6 +24,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/exp v0.0.0-20260527015227-08cc5374adb3
 	golang.org/x/mod v0.42.0
+	golang.org/x/sys v0.49.0
 	golang.org/x/tools v0.52.0
 	gopkg.in/yaml.v3 v3.0.1
 	gorm.io/gorm v1.31.2
@@ -343,7 +344,6 @@ require (
 	golang.org/x/net v0.62.0 // indirect
 	golang.org/x/oauth2 v0.36.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/term v0.47.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
