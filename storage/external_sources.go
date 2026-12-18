@@ -152,7 +152,7 @@ func readLocalGitSources(ctx context.Context, options GitSourceOptions) ([][]byt
 			return nil, fmt.Errorf("missing Git source %q", path)
 		}
 		if file.Type != "blob" || file.Mode != "100644" && file.Mode != "100755" {
-			return nil, fmt.Errorf("Git source %q is not a regular file", path)
+			return nil, fmt.Errorf("git source %q is not a regular file", path)
 		}
 		contents[i] = file.Content
 	}
