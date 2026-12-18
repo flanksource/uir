@@ -107,7 +107,8 @@ var _ = Describe("revision worktree cleanup", func() {
 		}).WithTimeout(10 * time.Second).Should(HaveLen(1))
 		cancel()
 
-		Eventually(finished).WithTimeout(10 * time.Second).Should(Receive(HaveOccurred()))
+		// Stopped Git uses the runner's full ten-second termination grace period.
+		Eventually(finished).WithTimeout(20 * time.Second).Should(Receive(MatchError(context.Canceled)))
 		Expect(strings.Count(gitOutput(ctx, checkout, "worktree", "list", "--porcelain"), "worktree ")).To(Equal(1))
 		entries, err := os.ReadDir(scratch)
 		Expect(err).NotTo(HaveOccurred())
