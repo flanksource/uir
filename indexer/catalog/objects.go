@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -26,18 +28,18 @@ func BuildObjects(root, producer string, header any, records map[string]json.Raw
 		return indexer.Publication{}, err
 	}
 	manifest := objectManifest{Header: raw, Keys: slices.Sorted(maps.Keys(records))}
-	hashes := make([]byte, 0, 64*len(records))
+	hashes := sha256.New()
 	pub := indexer.Publication{RootKey: root, Name: root, Location: indexer.ExternalLocation{URI: "projection://" + root}, Options: indexer.PublishOptions{Producer: producer, NonGit: true}}
 	for _, key := range manifest.Keys {
 		path := objectPath(key)
 		doc := projectionDocument(root, path, string(records[key]))
 		doc.PackagePath = root + "/objects"
 		doc.Content.PackagePath = doc.PackagePath
-		hashes = append(hashes, doc.ContentHash...)
+		_, _ = hashes.Write([]byte(doc.ContentHash))
 		pub.Documents = append(pub.Documents, doc)
 	}
 	// Keys bind the ordered, fixed-width definition digests to their object names.
-	manifest.Definitions = digest(hashes)
+	manifest.Definitions = hex.EncodeToString(hashes.Sum(nil))
 	raw, err = json.Marshal(manifest)
 	if err != nil {
 		return indexer.Publication{}, err
@@ -103,11 +105,11 @@ func readObjectRecords(ctx context.Context, pipeline *query.Pipeline, snapshot s
 	if len(records) != len(manifest.Keys) {
 		return nil, fmt.Errorf("projection %s has missing objects", snapshot)
 	}
-	hashes := make([]byte, 0, 64*len(records))
+	hashes := sha256.New()
 	for _, key := range manifest.Keys {
-		hashes = append(hashes, digest(records[key])...)
+		_, _ = hashes.Write([]byte(digest(records[key])))
 	}
-	if digest(hashes) != manifest.Definitions {
+	if hex.EncodeToString(hashes.Sum(nil)) != manifest.Definitions {
 		return nil, fmt.Errorf("projection %s definition digest mismatch", snapshot)
 	}
 	return records, nil
