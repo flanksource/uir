@@ -17,16 +17,22 @@ import (
 // writer transaction. It must not perform Git reads or re-enter the owner.
 type ManagedHandler func(context.Context, *gorm.DB, []byte) ([]byte, error)
 
+// ManagedGuard can skip an operation while a lease is unavailable. A successful
+// acquisition stays held through the handler's transaction commit.
+type ManagedGuard func(context.Context) (release func() error, acquired bool, err error)
+
 type ManagedOptions struct {
 	Path, Version, SpoolDir  string
 	MaxBytes, SpoolThreshold int64
 	Handlers                 map[string]ManagedHandler
+	Guards                   map[string]ManagedGuard
 }
 
 type Managed struct {
 	owner  *sqlite.Managed
 	reader *gorm.DB
 	root   string
+	path   string
 }
 
 func OpenManaged(ctx context.Context, options ManagedOptions) (*Managed, error) {
@@ -43,7 +49,7 @@ func OpenManaged(ctx context.Context, options ManagedOptions) (*Managed, error) 
 		if name == cloneOperation || handler == nil {
 			return nil, errors.New("invalid managed UIR handler")
 		}
-		handlers[name] = writerHandler(handler)
+		handlers[name] = writerHandler(handler, options.Guards[name])
 	}
 	owner, err := sqlite.OpenManaged(ctx, sqlite.ManagedOptions{
 		Path: options.Path, Version: "uir.v1." + fingerprint + "." + options.Version,
@@ -69,11 +75,18 @@ func OpenManaged(ctx context.Context, options ManagedOptions) (*Managed, error) 
 	if err != nil {
 		return nil, errors.Join(err, owner.Close())
 	}
-	return &Managed{owner: owner, reader: reader, root: root}, nil
+	return &Managed{owner: owner, reader: reader, root: root, path: options.Path}, nil
 }
 
-func writerHandler(handler ManagedHandler) sqlite.Handler {
-	return func(ctx context.Context, pool *sql.DB, payload []byte) ([]byte, error) {
+func writerHandler(handler ManagedHandler, guard ManagedGuard) sqlite.Handler {
+	return func(ctx context.Context, pool *sql.DB, payload []byte) (_ []byte, err error) {
+		if guard != nil {
+			release, acquired, guardErr := guard(ctx)
+			if guardErr != nil || !acquired {
+				return nil, guardErr
+			}
+			defer func() { err = errors.Join(err, release()) }()
+		}
 		database, err := commonsdb.NewSQLiteGorm(pool)
 		if err != nil {
 			return nil, err
@@ -97,6 +110,7 @@ func writerHandler(handler ManagedHandler) sqlite.Handler {
 }
 
 func (m *Managed) Reader() *gorm.DB { return m.reader }
+func (m *Managed) Path() string     { return m.path }
 func (m *Managed) Close() error     { return m.owner.Close() }
 func (m *Managed) Call(ctx context.Context, operation string, payload []byte) ([]byte, error) {
 	if operation == cloneOperation {

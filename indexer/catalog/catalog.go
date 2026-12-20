@@ -29,6 +29,7 @@ type Store[T any] struct {
 	Envelope        func(*T) *Manifest
 	AllowEmpty      func(*T) bool
 	RetainSnapshots func(*T) bool
+	LocationURI     func(T) string
 }
 
 func (c Store[T]) membership(record *T, id indexer.PublishOptions) indexer.PublishOptions {
@@ -189,9 +190,13 @@ func (c Store[T]) write(ctx context.Context, database *gorm.DB, identity indexer
 		return err
 	}
 	digest := sha256.Sum256(body)
+	uri := c.URI
+	if c.LocationURI != nil {
+		uri = c.LocationURI(record)
+	}
 	publication := indexer.Publication{
 		RootKey: c.Root, Name: c.Name, Revision: manifest.Commit, Options: identity,
-		Location: indexer.ExternalLocation{URI: c.URI},
+		Location: indexer.ExternalLocation{URI: uri},
 		Documents: []indexer.PublishedDocument{{
 			PathKey: "manifest.json", PackagePath: c.Root, Source: string(body), ContentHash: hex.EncodeToString(digest[:]),
 			Content: storage.DocumentContent{Version: storage.DocumentFormatVersion, PackagePath: c.Root,
