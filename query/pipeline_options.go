@@ -21,11 +21,18 @@ const DefaultDocumentCache = 4096
 type PipelineOption func(*pipelineOptions)
 
 type pipelineOptions struct {
-	pinned    *moduleScopeSelection
-	documents int
-	slow      time.Duration
-	logf      func(format string, arguments ...any)
-	gitReader GitSourceReader
+	pinned       *moduleScopeSelection
+	externalBase *string
+	documents    int
+	slow         time.Duration
+	logf         func(format string, arguments ...any)
+	gitReader    GitSourceReader
+}
+
+// WithExternalCatalog follows the current heads at baseURI + rootKey.
+// Explicit snapshot and location selectors can only narrow that selection.
+func WithExternalCatalog(baseURI string) PipelineOption {
+	return func(options *pipelineOptions) { options.externalBase = &baseURI }
 }
 
 // WithGitSourceReader resolves explicit Git source bindings through the caller's
@@ -49,6 +56,8 @@ func WithSlowQueryLog(threshold time.Duration, logf func(format string, argument
 
 func (options pipelineOptions) validate() error {
 	switch {
+	case options.externalBase != nil && strings.TrimSpace(*options.externalBase) == "":
+		return errors.New("external catalog requires a base URI")
 	case options.documents < 0:
 		return fmt.Errorf("UIR query document cache size must not be negative, got %d", options.documents)
 	case options.logf != nil && options.slow <= 0:

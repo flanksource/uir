@@ -25,6 +25,21 @@ func deltaFixture(commit string, bodies map[string]string) Publication {
 }
 
 var _ = Describe("external delta publication", func() {
+	It("advances the current head only from the pinned delta base", func(ctx SpecContext) {
+		db := openIndexerSQLite(ctx)
+		initial := deltaFixture("a", map[string]string{"one/body": "first", "two/body": "second"})
+		initial.Options.Historical = false
+		base := publish(ctx, db, initial)
+		change := deltaFixture("b", map[string]string{"one/body": "updated"})
+		change.Options.Historical = false
+		change.Options.BaseSnapshotID = base.SnapshotID
+		change.Delta = &PublicationDelta{}
+		next := publish(ctx, db, change)
+		Expect(next.Files).To(Equal(2))
+		Expect(next.ReusedFiles).To(Equal(1))
+		_, err := Publish(ctx, db, change)
+		Expect(err).To(MatchError(ErrIndexInputsChanged))
+	})
 	It("retains declarations and references from unchanged packages", func(ctx SpecContext) {
 		database := openIndexerSQLite(ctx)
 		base := prodPublication("first", "100")

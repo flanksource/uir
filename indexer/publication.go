@@ -38,10 +38,11 @@ func indexModule(ctx context.Context, database *gorm.DB, extraction moduleExtrac
 	if err != nil {
 		return ModuleResult{}, storage.ModuleLocation{}, err
 	}
-	if extraction.requestedBase != uuid.Nil {
-		if options.Reason != storage.ReasonHistorical {
-			return ModuleResult{}, storage.ModuleLocation{}, fmt.Errorf("explicit base snapshot requires historical publication")
+	if extraction.requestedBase != uuid.Nil && options.Reason != storage.ReasonHistorical {
+		if options.Reason != storage.ReasonImport || base.snapshot.ID != extraction.requestedBase {
+			return ModuleResult{}, storage.ModuleLocation{}, fmt.Errorf("location %s head differs from requested base %s: %w", location.ID, extraction.requestedBase, ErrIndexInputsChanged)
 		}
+	} else if extraction.requestedBase != uuid.Nil {
 		var selected storage.ModuleSnapshot
 		if err := database.WithContext(ctx).Where("id = ?", extraction.requestedBase).First(&selected).Error; err != nil {
 			return ModuleResult{}, storage.ModuleLocation{}, fmt.Errorf("load explicit base snapshot %s: %w", extraction.requestedBase, err)

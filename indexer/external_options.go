@@ -21,8 +21,7 @@ type PublishOptions struct {
 	Historical  bool   `json:"historical,omitempty"`
 	GitCommit   string `json:"git_commit,omitempty"`
 	Producer    string `json:"producer,omitempty"`
-	// BaseSnapshotID pins the storage base of a historical publication, including
-	// when its location has no head or the module's primary head has moved.
+	// BaseSnapshotID pins a historical base or requires the current head to match.
 	BaseSnapshotID string `json:"base_snapshot_id,omitempty"`
 }
 
@@ -39,9 +38,6 @@ func (options PublishOptions) validate() error {
 		return errors.New("historical publication requires options.git_commit and options.producer")
 	}
 	if options.BaseSnapshotID != "" {
-		if !options.Historical {
-			return errors.New("options.base_snapshot_id requires historical publication")
-		}
 		if _, err := uuid.Parse(options.BaseSnapshotID); err != nil {
 			return fmt.Errorf("options.base_snapshot_id: %w", err)
 		}
