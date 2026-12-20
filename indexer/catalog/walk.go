@@ -30,7 +30,7 @@ type GitSource struct {
 
 func (s GitSource) Changes(ctx context.Context, base, head string) ([]git.Change, bool, error) {
 	if s.Cache == nil || s.Directory == "" {
-		return nil, false, errors.New("Git walk requires a directory and cache")
+		return nil, false, errors.New("a Git walk requires a directory and cache")
 	}
 	_, err := git.ResolveLocalRevision(ctx, git.LocalRevisionOptions{Directory: s.Directory, Revision: base})
 	if errors.Is(err, git.ErrRevisionNotFound) {
