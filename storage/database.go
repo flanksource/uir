@@ -31,7 +31,7 @@ type DBOptions struct {
 }
 
 //go:embed migrations/04_module_roots.hcl migrations/05_source_deltas.hcl migrations/06_symbol_index.hcl migrations/07_symbol_handles.hcl migrations/08_snapshot_dependencies.hcl migrations/09_task_runs.hcl migrations/10_symbol_kinds.hcl migrations/11_history_prunes.hcl migrations/12_domain_catalog.hcl migrations/13_layered_fingerprints.hcl migrations/14_connections.hcl migrations/15_snapshot_sibling_shapes.hcl migrations/16_properties.hcl migrations/17_implements.hcl migrations/18_document_membership.hcl migrations/19_metrics.hcl migrations/20_index_checkpoints.hcl
-//go:embed migrations/21_analysis_heads.hcl migrations/22_producer_metrics.hcl migrations/23_symbol_generations.hcl migrations/24_tests.hcl migrations/25_import_graphs.hcl
+//go:embed migrations/21_analysis_heads.hcl migrations/22_producer_metrics.hcl migrations/23_symbol_generations.hcl migrations/24_tests.hcl migrations/25_import_graphs.hcl migrations/26_artifacts.hcl
 var migrations embed.FS
 
 // UirDB opens the database, discards a pre-handle, H64a, or two-layer index, applies the schema, seeds the builtin
@@ -91,6 +91,12 @@ func migrationsFingerprint(fsys fs.FS) (string, error) {
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
+// Schema setup belongs to the index, even when the first opener is a user
+// task. Keep its deadline and cancellation without inheriting task progress.
+type migrationContext struct{ context.Context }
+
+func (migrationContext) Value(any) any { return nil }
+
 func migrate(ctx context.Context, database *gorm.DB, options DBOptions, schema string) error {
 	if err := discardStaleGeneration(ctx, database, schema); err != nil {
 		return err
@@ -107,7 +113,7 @@ func migrate(ctx context.Context, database *gorm.DB, options DBOptions, schema s
 		commonsmigrate.WithSchema(schema),
 		sqlglotmigrate.WithDetectDrift(!options.SkipDriftDetection),
 	}
-	if err := commonsmigrate.Apply(ctx, options.DSN, migrations, migrationOptions...); err != nil {
+	if err := commonsmigrate.Apply(migrationContext{ctx}, options.DSN, migrations, migrationOptions...); err != nil {
 		return fmt.Errorf("migrate UIR schema: %w", err)
 	}
 	if err := seedBuiltinKinds(ctx, database); err != nil {

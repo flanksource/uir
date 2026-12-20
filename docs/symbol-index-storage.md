@@ -109,7 +109,11 @@ Coverage has one vocabulary at every level. `indexed`: type-checked without diag
 
 ### The document
 
-`documents.content` is one JSON object. Its shape is versioned by `indexer_version`, so a format change is a new indexer version and new documents; documents are never migrated in place.
+The logical document returned by `storage.Document` and `storage.DocumentContents` is one JSON object. Its shape is versioned by `indexer_version`, so a format change is a new indexer version and new documents; the logical content stays immutable.
+
+On disk, `documents.content` holds either the JSON object or a JSON string beginning with `uir:z1:`. The string encodes the original byte length and a zstd frame in base64. Before compression, repeated lowercase SHA-256 strings use document-local integer handles and adjacent range and byte coordinates use variable-length integers. Readers recover the exact coordinates without fetching source files. The digest uses the decoded object. Postings, counters and metadata remain directly queryable. Read the document through the storage API when inspecting its fields.
+
+New writes compress documents and binary source blobs when the encoded value is smaller, for inputs from 256 bytes through 256 MiB. Older uncompressed rows remain readable. Upgrade all readers before writing compressed rows. To compact an existing index, stop writers, take a backup and run `uir compact --dsn /path/to/uir.db --json`. This rewrites payloads in one transaction, verifies round trips and deletes blobs with no source revision. It preserves all snapshots. SQLite then runs `VACUUM`, which needs extra disk space. PostgreSQL leaves space reclamation to database maintenance. Use `uir prune` separately to change history retention.
 
 ```json
 {

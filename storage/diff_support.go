@@ -14,7 +14,25 @@ import (
 
 // DocumentContents loads the content of the given documents; an unknown id is an error.
 func DocumentContents(ctx context.Context, database *gorm.DB, ids []uuid.UUID) (map[uuid.UUID]JSON, error) {
-	return lookupSurrogates[uuid.UUID, JSON](ctx, database, Document{}.TableName(), "id", "content", "document id", ids)
+	if database == nil {
+		return nil, fmt.Errorf("look up document id: database is required")
+	}
+	result := make(map[uuid.UUID]JSON, len(ids))
+	for batch := range slices.Chunk(ids, surrogateLookupBatch) {
+		var rows []Document
+		if err := database.WithContext(ctx).Select("id", "content").Where("id IN ?", batch).Find(&rows).Error; err != nil {
+			return nil, fmt.Errorf("load document contents: %w", err)
+		}
+		for _, row := range rows {
+			result[row.ID] = row.Content
+		}
+		for _, id := range batch {
+			if _, found := result[id]; !found {
+				return nil, fmt.Errorf("document id %v does not exist", id)
+			}
+		}
+	}
+	return result, nil
 }
 
 // DefinitionPostings lists the definition postings of the given documents, sorted by document ordinal
