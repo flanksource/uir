@@ -106,8 +106,8 @@ func (publication Publication) validate() error {
 		return errors.New("name is required")
 	case publication.Location.URI == "":
 		return errors.New("location.uri is required")
-	case publication.Delta != nil && (!publication.Options.Historical || publication.Options.BaseSnapshotID == ""):
-		return errors.New("delta publication requires a historical identity and options.base_snapshot_id")
+	case publication.Delta != nil && publication.Options.BaseSnapshotID == "":
+		return errors.New("delta publication requires options.base_snapshot_id")
 	case len(publication.Documents) == 0 && publication.Delta == nil:
 		return errors.New("documents must list at least one document")
 	}

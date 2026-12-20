@@ -80,6 +80,9 @@ func (pipeline *Pipeline) MissingHeads(ctx context.Context) ([]MissingHead, erro
 			return nil, fmt.Errorf("load locations for root %q: %w", root.RootKey, err)
 		}
 		for _, location := range locations {
+			if base := pipeline.options.externalBase; base != nil && (location.Kind != storage.LocationExternal || location.CanonicalPath != *base+root.RootKey) {
+				continue
+			}
 			if !indexed[location.ID] {
 				missing = append(missing, missingHead(root.RootKey, location))
 			}
@@ -94,6 +97,9 @@ func (pipeline *Pipeline) MissingHeads(ctx context.Context) ([]MissingHead, erro
 func (pipeline *Pipeline) moduleScopes(ctx context.Context, options ModuleScopeOptions, allHeads bool) (moduleScopeSelection, error) {
 	if pinned := pipeline.options.pinned; pinned != nil {
 		return pinned.subset(options)
+	}
+	if base := pipeline.options.externalBase; base != nil {
+		return pipeline.externalScopes(ctx, *base, options)
 	}
 	if len(options.SnapshotIDs) > 0 {
 		if options.SnapshotID != "" || options.RootKey != "" || options.Location != "" {
@@ -131,6 +137,35 @@ func (pipeline *Pipeline) moduleScopes(ctx context.Context, options ModuleScopeO
 	}
 	generation.keepSelection(key, selection)
 	return selection, nil
+}
+
+func (pipeline *Pipeline) externalScopes(ctx context.Context, base string, options ModuleScopeOptions) (moduleScopeSelection, error) {
+	generation, err := pipeline.generation(ctx)
+	if err != nil {
+		return moduleScopeSelection{}, err
+	}
+	key := selectionKey{}
+	if cached, found := generation.selection(key); found {
+		return cached.subset(options)
+	}
+	rows, err := storage.ExternalCatalogHeads(ctx, pipeline.database, base)
+	if err != nil {
+		return moduleScopeSelection{}, err
+	}
+	if len(rows) == 0 {
+		return moduleScopeSelection{}, fmt.Errorf("no indexed module heads at %q", base)
+	}
+	heads := make([]storage.ModuleLocationHead, len(rows))
+	for i, row := range rows {
+		heads[i] = row.ModuleLocationHead
+	}
+	scopes, err := pipeline.scopesFromHeads(ctx, heads)
+	if err != nil {
+		return moduleScopeSelection{}, err
+	}
+	selection := moduleScopeSelection{scopes: scopes}
+	generation.keepSelection(key, selection)
+	return selection.subset(options)
 }
 
 func (pipeline *Pipeline) selectModuleScopes(ctx context.Context, options ModuleScopeOptions, allHeads bool) (moduleScopeSelection, error) {

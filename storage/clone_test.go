@@ -32,6 +32,28 @@ var _ = Describe("managed SQLite clone safety", func() {
 		Expect(err).To(MatchError(ContainSubstring("checkpoint busy")))
 		Expect(dest).NotTo(BeAnExistingFile())
 	})
+	It("excludes environment writers while cloning a checkpointed catalog", func(ctx SpecContext) {
+		root := GinkgoT().TempDir()
+		source, dest := filepath.Join(root, "src.db"), filepath.Join(root, "dest.db")
+		dsn := sqlite.FileURI(source) + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(10)"
+		db, err := sql.Open("sqlite", dsn)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(db.Close)
+		_, err = db.Exec("CREATE TABLE sample(i INTEGER)")
+		Expect(err).NotTo(HaveOccurred())
+		writer, err := sql.Open("sqlite", dsn)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(writer.Close)
+		Expect(writer.PingContext(ctx)).To(Succeed())
+		_, err = copyDatabase(ctx, db, source, dest, func(string, string) (string, error) {
+			_, writeErr := writer.ExecContext(ctx, "INSERT INTO sample VALUES (1)")
+			Expect(writeErr).To(MatchError(ContainSubstring("SQLITE_BUSY")))
+			return "", syscall.ENOTSUP
+		})
+		Expect(err).NotTo(HaveOccurred())
+		_, err = writer.ExecContext(ctx, "INSERT INTO sample VALUES (2)")
+		Expect(err).NotTo(HaveOccurred())
+	})
 	It("uses vacuum into for unsupported clone filesystems and retains the exact committed value", func(ctx SpecContext) {
 		root := GinkgoT().TempDir()
 		source, dest := filepath.Join(root, "src.db"), filepath.Join(root, "dest.db")

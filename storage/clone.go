@@ -126,17 +126,7 @@ func cloneHandler(source, root string) func(context.Context, *sql.DB, []byte) ([
 }
 
 func copyDatabase(ctx context.Context, pool *sql.DB, source, dest string, reflink func(string, string) (string, error)) (string, error) {
-	var busy, frames, completed int
-	if err := pool.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &completed); err != nil {
-		return "", err
-	}
-	if busy != 0 || frames != completed {
-		return "", fmt.Errorf("cannot clone SQLite database: checkpoint busy=%d, completed %d of %d frames", busy, completed, frames)
-	}
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	strategy, err := reflink(source, dest)
+	strategy, err := checkpointAndClone(ctx, pool, source, dest, reflink)
 	if err == nil {
 		return strategy, nil
 	}
@@ -150,6 +140,44 @@ func copyDatabase(ctx context.Context, pool *sql.DB, source, dest string, reflin
 		return "", fmt.Errorf("vacuum SQLite clone: %w", err)
 	}
 	return "vacuum-into", nil
+}
+
+// The managed writer serializes Git publications. Environment publications
+// can use another connection, so hold SQLite's writer lock during the copy.
+func checkpointAndClone(ctx context.Context, pool *sql.DB, source, dest string, reflink func(string, string) (string, error)) (strategy string, err error) {
+	conn, err := pool.Conn(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer func() { err = errors.Join(err, conn.Close()) }()
+	var before, after int64
+	if err := conn.QueryRowContext(ctx, "PRAGMA data_version").Scan(&before); err != nil {
+		return "", err
+	}
+	var busy, frames, completed int
+	if err := conn.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &completed); err != nil {
+		return "", err
+	}
+	if busy != 0 || frames != completed {
+		return "", fmt.Errorf("cannot clone SQLite database: checkpoint busy=%d, completed %d of %d frames", busy, completed, frames)
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return "", err
+	}
+	defer func() {
+		_, rollbackErr := conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		err = errors.Join(err, rollbackErr)
+	}()
+	if err := conn.QueryRowContext(ctx, "PRAGMA data_version").Scan(&after); err != nil {
+		return "", err
+	}
+	if before != after {
+		return "", errors.New("SQLite catalog changed during checkpoint")
+	}
+	return reflink(source, dest)
 }
 
 func validateClone(ctx context.Context, path string) (err error) {
