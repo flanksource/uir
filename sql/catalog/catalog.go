@@ -79,7 +79,7 @@ func Read(ctx context.Context, db *gorm.DB, namespace string) (Snapshot, bool, e
 	var snapshot Snapshot
 	var found bool
 	var options []*sql.TxOptions
-	if db.Dialector.Name() == "postgres" {
+	if db.Name() == "postgres" {
 		options = append(options, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 	}
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

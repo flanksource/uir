@@ -84,7 +84,7 @@ func markCatalogLocation(doc *uir.UIR, namespace string, stamp time.Time) {
 		table := &doc.Tables[i]
 		table.Location = uir.Location{Path: namespace + "/dbo/" + table.Type, LastModified: &stamp}
 		for j := range table.Columns {
-			table.Columns[j].Location.Path = table.Location.Path
+			table.Columns[j].Path = table.Path
 		}
 	}
 	for i := range doc.Functions {

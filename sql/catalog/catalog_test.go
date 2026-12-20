@@ -60,8 +60,8 @@ var _ = Describe("SQL catalog storage", func() {
 		second.Tables[0].Location = uir.Location{Path: "replica/dbo/accounts", LastModified: &replicaStamp}
 		first.Tables[0].Columns = append([]uir.RecordColumn(nil), shared.Columns...)
 		second.Tables[0].Columns = append([]uir.RecordColumn(nil), shared.Columns...)
-		first.Tables[0].Columns[0].Location.Path = first.Tables[0].Location.Path
-		second.Tables[0].Columns[0].Location.Path = second.Tables[0].Location.Path
+		first.Tables[0].Columns[0].Path = first.Tables[0].Path
+		second.Tables[0].Columns[0].Path = second.Tables[0].Path
 		Expect(catalog.Publish(ctx, db, "primary", first, stamp)).To(Succeed())
 		Expect(catalog.Publish(ctx, db, "replica", second, stamp)).To(Succeed())
 		var hashes []string
