@@ -1,6 +1,8 @@
 package storage_test
 
 import (
+	"strings"
+
 	"github.com/flanksource/uir/storage"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -14,6 +16,20 @@ var _ = Describe("source blobs", func() {
 		absent   = "package absent\n"
 	)
 
+	It("compresses repeated source bytes without changing their identity", func(ctx SpecContext) {
+		db := openDB(ctx, sqliteOptions("compressed-source.db")())
+		source := strings.Repeat("<Rule>text</Rule>\n", 200)
+		key := digest(source)
+		createAll(db, &storage.SourceBlob{ContentHash: key, Content: []byte(source)})
+		var size int
+		Expect(db.Raw("SELECT length(content) FROM source_blobs WHERE content_hash=?", key).Row().Scan(&size)).To(Succeed())
+		Expect(size).To(BeNumerically("<", len(source)/2))
+		Expect(storage.ReadSourceBlob(ctx, db, key)).To(Equal([]byte(source)))
+		Expect(storage.ReadSourceBlobs(ctx, db, []string{key})).To(Equal(map[string][]byte{key: []byte(source)}))
+		Expect(db.Exec("UPDATE source_blobs SET content=substr(content,1,24) WHERE content_hash=?", key).Error).To(Succeed())
+		_, err := storage.ReadSourceBlob(ctx, db, key)
+		Expect(err).To(HaveOccurred())
+	})
 	DescribeTable("reads only bytes whose SHA-256 is the content hash they are stored under",
 		func(ctx SpecContext, options func() storage.DBOptions) {
 			database := openDB(ctx, options())

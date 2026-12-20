@@ -45,7 +45,7 @@ type Document struct {
 	Coverage         Coverage  `gorm:"column:coverage"`
 	SymbolCount      int       `gorm:"column:symbol_count"`
 	OccurrenceCount  int       `gorm:"column:occurrence_count"`
-	Content          JSON      `gorm:"column:content"`
+	Content          JSON      `gorm:"column:content;serializer:uir_document"`
 	Ordinal          int64     `gorm:"column:ordinal"`
 	ContentDigest    *string   `gorm:"column:content_digest"`
 }

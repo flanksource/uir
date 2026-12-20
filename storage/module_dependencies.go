@@ -68,7 +68,7 @@ func ModuleDependencies(ctx context.Context, database *gorm.DB, snapshotID uuid.
 
 type SourceBlob struct {
 	ContentHash string `gorm:"column:content_hash;primaryKey"`
-	Content     []byte `gorm:"column:content"`
+	Content     []byte `gorm:"column:content;serializer:uir_blob"`
 }
 
 func (SourceBlob) TableName() string { return "source_blobs" }

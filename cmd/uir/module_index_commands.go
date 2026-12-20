@@ -70,6 +70,15 @@ func registerModuleIndexCommands(root *cobra.Command) {
 	registerReindexCommand(root)
 	registerImportCommand(root)
 	registerPruneCommand(root)
+	compact := clicky.AddNamedCommandWithContext("compact", root, struct{}{}, func(ctx context.Context, _ struct{}) (storage.CompactResult, error) {
+		database, err := databaseFor(ctx)
+		if err != nil {
+			return storage.CompactResult{}, err
+		}
+		return storage.Compact(ctx, database)
+	})
+	compact.Args = cobra.NoArgs
+	compact.Short = "Compress stored documents and sources, remove unreferenced blobs and vacuum SQLite without pruning snapshots"
 }
 
 func registerAddCommand(root *cobra.Command) {
