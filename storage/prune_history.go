@@ -47,7 +47,7 @@ func PruneHistory(ctx context.Context, database *gorm.DB, rootKey string, option
 	if database == nil {
 		return PruneResult{}, fmt.Errorf("prune history of %q: database is required", rootKey)
 	}
-	if options.Keep < 1 {
+	if options.Keep < 0 || (options.Keep == 0 && options.Candidates == nil) {
 		return PruneResult{}, fmt.Errorf("prune history of %q: keep %d: at least the newest snapshot must be kept", rootKey, options.Keep)
 	}
 	result := PruneResult{RootKey: rootKey}
@@ -127,6 +127,9 @@ func keptSnapshots(ctx context.Context, tx *gorm.DB, root ModuleRoot, snapshots 
 	kept := map[uuid.UUID]bool{}
 	remaining := options.Keep
 	for _, snapshot := range snapshots {
+		if options.Candidates != nil && !options.Candidates[snapshot.ID] {
+			kept[snapshot.ID] = true
+		}
 		if snapshot.AnalysisMode == "" && remaining > 0 {
 			kept[snapshot.ID] = true
 			remaining--
