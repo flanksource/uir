@@ -39,8 +39,23 @@ func root(namespace string) string {
 }
 
 func Publish(ctx context.Context, db *gorm.DB, namespace string, doc uir.UIR, stamp time.Time) error {
+	pub, err := Publication(namespace, doc, stamp)
+	if err != nil {
+		return err
+	}
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := indexer.Publish(ctx, tx, pub); err != nil {
+			return err
+		}
+		_, err := storage.PruneHistory(ctx, tx, pub.RootKey, storage.HistoryPruneOptions{Keep: 2})
+		return err
+	})
+}
+
+// Publication is what Publish writes, for a caller whose writer is another process.
+func Publication(namespace string, doc uir.UIR, stamp time.Time) (indexer.Publication, error) {
 	if namespace == "" || stamp.IsZero() {
-		return fmt.Errorf("SQL catalog requires namespace and inspection time")
+		return indexer.Publication{}, fmt.Errorf("SQL catalog requires namespace and inspection time")
 	}
 	header := manifest{Root: root(namespace), InspectedAt: stamp.UTC(), Document: doc,
 		RowCounts: map[string]int64{}, Members: map[string]tableMembers{}, Locations: objectLocations{}}
@@ -49,30 +64,20 @@ func Publish(ctx context.Context, db *gorm.DB, namespace string, doc uir.UIR, st
 	records := make(objectRecords)
 	for _, t := range doc.Tables {
 		if err := records.addTable(t, &header); err != nil {
-			return err
+			return indexer.Publication{}, err
 		}
 	}
 	for _, f := range doc.Functions {
 		key := "routine\x00" + f.Package + "\x00" + f.Method
 		header.Locations.detach(key, &f.SourceCode)
 		if err := records.add(key, f, &header.Functions); err != nil {
-			return err
+			return indexer.Publication{}, err
 		}
 	}
 	if err := records.addCatalogObjects(&header); err != nil {
-		return err
+		return indexer.Publication{}, err
 	}
-	pub, err := catalog.BuildObjects(header.Root, "sql-catalog-v2", header, records)
-	if err != nil {
-		return err
-	}
-	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if _, err := indexer.Publish(ctx, tx, pub); err != nil {
-			return err
-		}
-		_, err := storage.PruneHistory(ctx, tx, header.Root, storage.HistoryPruneOptions{Keep: 2})
-		return err
-	})
+	return catalog.BuildObjects(header.Root, "sql-catalog-v2", header, records)
 }
 
 func Read(ctx context.Context, db *gorm.DB, namespace string) (Snapshot, bool, error) {
