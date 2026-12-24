@@ -61,10 +61,20 @@ func (a Artifacts) Insert(ctx context.Context, db *gorm.DB, values map[string][]
 // Read coalesces touches for up to a minute or 1% of the TTL, whichever is shorter.
 // With metadataOnly, results carry no payloads.
 func (a Artifacts) Read(ctx context.Context, db *gorm.DB, hashes []string, metadataOnly bool) (map[string][]byte, error) {
-	if a.Kind == "" || a.TTL < 0 {
-		return nil, errors.New("invalid artifact kind or retention")
+	result, due, err := a.Load(ctx, db, hashes, metadataOnly)
+	if err != nil {
+		return nil, err
 	}
-	result := make(map[string][]byte, len(hashes))
+	return result, a.Renew(ctx, db, due)
+}
+
+// Load is Read without its write, so a query-only pool can serve it. due names
+// the artifacts whose lease the caller must pass to Renew on the writer.
+func (a Artifacts) Load(ctx context.Context, db *gorm.DB, hashes []string, metadataOnly bool) (result map[string][]byte, due []string, err error) {
+	if a.Kind == "" || a.TTL < 0 {
+		return nil, nil, errors.New("invalid artifact kind or retention")
+	}
+	result = make(map[string][]byte, len(hashes))
 	columns := "content_hash,touched_at,expires_at"
 	if !metadataOnly {
 		columns += ",content"
@@ -82,13 +92,12 @@ func (a Artifacts) Read(ctx context.Context, db *gorm.DB, hashes []string, metad
 		}
 		if err := db.WithContext(ctx).Table("artifact_blobs").Select(columns).
 			Where("kind=? AND content_hash IN ? AND (expires_at=0 OR expires_at>?)", a.Kind, batch, now.UnixMilli()).Scan(&rows).Error; err != nil {
-			return nil, fmt.Errorf("load %s artifacts: %w", a.Kind, err)
+			return nil, nil, fmt.Errorf("load %s artifacts: %w", a.Kind, err)
 		}
-		var renew []string
 		for _, row := range rows {
 			if row.TouchedAt <= now.Add(-interval).UnixMilli() || (a.TTL == 0 && row.ExpiresAt != 0) ||
 				(a.TTL > 0 && row.ExpiresAt != row.TouchedAt+a.TTL.Milliseconds()) {
-				renew = append(renew, row.ContentHash)
+				due = append(due, row.ContentHash)
 			}
 			result[row.ContentHash] = nil
 			if metadataOnly {
@@ -96,24 +105,32 @@ func (a Artifacts) Read(ctx context.Context, db *gorm.DB, hashes []string, metad
 			}
 			blob := SourceBlob{ContentHash: row.ContentHash, Content: row.Content}
 			if err := blob.decode(); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			raw, err := verifiedBlob(blob)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			result[row.ContentHash] = raw
 		}
-		if len(renew) > 0 {
-			err := db.WithContext(ctx).Exec(`UPDATE artifact_blobs SET touched_at=?,expires_at=?
+	}
+	return result, due, nil
+}
+
+// Renew extends the leases Load reported as due.
+func (a Artifacts) Renew(ctx context.Context, db *gorm.DB, hashes []string) error {
+	if a.Kind == "" || a.TTL < 0 {
+		return errors.New("invalid artifact kind or retention")
+	}
+	for batch := range slices.Chunk(hashes, 256) {
+		now := time.Now()
+		if err := db.WithContext(ctx).Exec(`UPDATE artifact_blobs SET touched_at=?,expires_at=?
  WHERE kind=? AND content_hash IN ? AND touched_at<=? AND (expires_at=0 OR expires_at>?)`,
-				now.UnixMilli(), a.deadline(now), a.Kind, renew, now.UnixMilli(), now.UnixMilli()).Error
-			if err != nil {
-				return nil, fmt.Errorf("renew %s artifacts: %w", a.Kind, err)
-			}
+			now.UnixMilli(), a.deadline(now), a.Kind, batch, now.UnixMilli(), now.UnixMilli()).Error; err != nil {
+			return fmt.Errorf("renew %s artifacts: %w", a.Kind, err)
 		}
 	}
-	return result, nil
+	return nil
 }
 
 type ArtifactSweep struct {
@@ -124,9 +141,19 @@ type ArtifactSweep struct {
 // Sweep deletes expired artifacts and idle outputs without live pointers.
 // The delete rechecks the timestamps in case a reader renewed the lease.
 func (a Artifacts) Sweep(ctx context.Context, db *gorm.DB, idle time.Duration, live func(string) bool) (ArtifactSweep, error) {
-	var result ArtifactSweep
+	scanned, hashes, err := a.Idle(ctx, db, idle, live)
+	if err != nil {
+		return ArtifactSweep{Scanned: scanned}, err
+	}
+	result, err := a.DeleteIdle(ctx, db, idle, hashes)
+	result.Scanned = scanned
+	return result, err
+}
+
+// Idle names the artifacts a sweep would delete, without writing.
+func (a Artifacts) Idle(ctx context.Context, db *gorm.DB, idle time.Duration, live func(string) bool) (scanned int, hashes []string, err error) {
 	if a.Kind == "" || live == nil {
-		return result, errors.New("artifact sweep requires kind and live predicate")
+		return 0, nil, errors.New("artifact sweep requires kind and live predicate")
 	}
 	now := time.Now()
 	last := ""
@@ -136,25 +163,32 @@ func (a Artifacts) Sweep(ctx context.Context, db *gorm.DB, idle time.Duration, l
 			TouchedAt, ExpiresAt int64
 		}
 		if err := db.WithContext(ctx).Table("artifact_blobs").Select("content_hash,touched_at,expires_at").Where("kind=? AND content_hash>?", a.Kind, last).Order("content_hash").Limit(256).Scan(&rows).Error; err != nil {
-			return result, err
+			return scanned, nil, err
 		}
 		if len(rows) == 0 {
-			return result, nil
+			return scanned, hashes, nil
 		}
-		result.Scanned += len(rows)
-		var hashes []string
+		scanned += len(rows)
 		for _, row := range rows {
 			last = row.ContentHash
 			if (row.ExpiresAt > 0 && row.ExpiresAt <= now.UnixMilli()) || (!live(last) && row.TouchedAt <= now.Add(-idle).UnixMilli()) {
 				hashes = append(hashes, last)
 			}
 		}
-		if len(hashes) == 0 {
-			continue
-		}
+	}
+}
+
+// DeleteIdle deletes the artifacts Idle named that are still expired or idle.
+func (a Artifacts) DeleteIdle(ctx context.Context, db *gorm.DB, idle time.Duration, hashes []string) (ArtifactSweep, error) {
+	var result ArtifactSweep
+	if a.Kind == "" {
+		return result, errors.New("artifact sweep requires kind")
+	}
+	for batch := range slices.Chunk(hashes, 256) {
+		now := time.Now()
 		var deleted []struct{ Size int64 }
 		err := db.WithContext(ctx).Raw(`DELETE FROM artifact_blobs WHERE kind=? AND content_hash IN ? AND
- ((expires_at>0 AND expires_at<=?) OR touched_at<=?) RETURNING length(content) AS size`, a.Kind, hashes, now.UnixMilli(), now.Add(-idle).UnixMilli()).Scan(&deleted).Error
+ ((expires_at>0 AND expires_at<=?) OR touched_at<=?) RETURNING length(content) AS size`, a.Kind, batch, now.UnixMilli(), now.Add(-idle).UnixMilli()).Scan(&deleted).Error
 		if err != nil {
 			return result, err
 		}
@@ -163,6 +197,7 @@ func (a Artifacts) Sweep(ctx context.Context, db *gorm.DB, idle time.Duration, l
 			result.DeletedBytes += row.Size
 		}
 	}
+	return result, nil
 }
 
 // ApplyRetention expires stale rows even if their build pointers are gone.
