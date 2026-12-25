@@ -3,6 +3,17 @@ packages:
 
 enablePrePostScripts: true
 
+packageExtensions:
+  # @flanksource/icons' types import react but declare no dependency on
+  # @types/react, so the global virtual store does not link it and the icon prop
+  # types lose the SVG attributes.
+  "@flanksource/icons":
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+
 allowBuilds:
   esbuild: true
   es5-ext: true

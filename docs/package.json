@@ -8,7 +8,7 @@
     "prebuild": "node hack/prepare.ts",
     "build": "vocs build",
     "preview": "vocs preview",
-    "lint": "tsc --noEmit",
+    "lint": "tsrs --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
@@ -28,6 +28,7 @@
     "remark-gfm": "^4.0.1",
     "remark-parse": "^11.0.0",
     "remark-stringify": "^11.0.0",
+    "tsrs": "7.1.0",
     "typescript": "^5.9.3",
     "unified": "^11.0.5",
     "unist-util-visit": "^5.0.0",
