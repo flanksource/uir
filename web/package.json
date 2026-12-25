@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && vite build",
-    "lint": "tsc --noEmit -p tsconfig.local.json",
+    "build": "tsrs --noEmit && vite build",
+    "lint": "tsrs --noEmit -p tsconfig.local.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "dev": "vite --host 127.0.0.1"
@@ -32,7 +32,7 @@
     "@vitejs/plugin-react": "^4.4.1",
     "jsdom": "^26.1.0",
     "tailwindcss": "^4.3.3",
-    "typescript": "^5.9.3",
+    "tsrs": "7.1.0",
     "vite": "^6.4.5",
     "vitest": "^3.2.4"
   }

@@ -1,6 +1,17 @@
 packages:
   - .
 
+packageExtensions:
+  # @monaco-editor/react's types import react but declare no dependency on
+  # @types/react, so the global virtual store does not link it and the Editor
+  # callbacks lose their types.
+  "@monaco-editor/react":
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+
 allowBuilds:
   esbuild: true
 
