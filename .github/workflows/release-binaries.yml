@@ -24,8 +24,9 @@ jobs:
         include:
           - { os: linux, arch: amd64, runner: ubuntu-latest }
           - { os: linux, arch: arm64, runner: ubuntu-24.04-arm }
-          - { os: darwin, arch: amd64, runner: macos-15-intel }
-          - { os: darwin, arch: arm64, runner: macos-15 }
+          # The CLI has no C code, so Linux builds the same Mac binaries without a macOS runner.
+          - { os: darwin, arch: amd64, runner: ubuntu-latest }
+          - { os: darwin, arch: arm64, runner: ubuntu-latest }
     env:
       GOWORK: "off"
       VERSION: ${{ inputs.version }}
@@ -54,9 +55,16 @@ jobs:
         run: pnpm --dir web install --frozen-lockfile
 
       - name: Build
-        run: make build VERSION="$VERSION"
+        env:
+          TARGET_OS: ${{ matrix.os }}
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          make web-build VERSION="$VERSION"
+          GOOS="$TARGET_OS" GOARCH="$TARGET_ARCH" make binary VERSION="$VERSION"
+          GOOS="$TARGET_OS" GOARCH="$TARGET_ARCH" go build ./...
 
       - name: Smoke test binary
+        if: matrix.os == 'linux'
         run: |
           ./.bin/uir --help
           version_output=$(./.bin/uir --version)
