@@ -75,8 +75,6 @@ type prunePlan struct {
 	kept, deleted []ModuleSnapshot
 	// rebase are the kept snapshots whose base is deleted, with what they serve.
 	rebase []rebasedSnapshot
-	// live are the documents a kept snapshot activates.
-	live map[uuid.UUID]bool
 }
 
 type rebasedSnapshot struct {
@@ -107,7 +105,7 @@ func planPrune(ctx context.Context, tx *gorm.DB, rootKey string, options History
 	if err != nil {
 		return prunePlan{}, err
 	}
-	plan := prunePlan{root: root, live: map[uuid.UUID]bool{}}
+	plan := prunePlan{root: root}
 	for _, snapshot := range snapshots {
 		if kept[snapshot.ID] {
 			plan.kept = append(plan.kept, snapshot)
@@ -118,7 +116,7 @@ func planPrune(ctx context.Context, tx *gorm.DB, rootKey string, options History
 	if len(plan.deleted) == 0 {
 		return plan, nil
 	}
-	return plan, plan.readKept(ctx, tx)
+	return plan, plan.readRebased(ctx, tx)
 }
 
 // keptSnapshots are the newest keep of snapshots (newest first), the root's location heads, and,
@@ -180,23 +178,23 @@ func keptSnapshots(ctx context.Context, tx *gorm.DB, root ModuleRoot, snapshots 
 	}
 }
 
-// readKept records the documents each kept snapshot activates and what each one to rebase serves.
-func (plan *prunePlan) readKept(ctx context.Context, tx *gorm.DB) error {
+// readRebased records what each kept snapshot whose base is deleted serves.
+func (plan *prunePlan) readRebased(ctx context.Context, tx *gorm.DB) error {
 	deleted := map[uuid.UUID]bool{}
 	for _, snapshot := range plan.deleted {
 		deleted[snapshot.ID] = true
 	}
 	for _, snapshot := range plan.kept {
+		if snapshot.BaseSnapshotID == nil || !deleted[*snapshot.BaseSnapshotID] {
+			continue
+		}
 		active, err := ActiveDocuments(ctx, tx, snapshot.ID, ActiveDocumentOptions{})
 		if err != nil {
 			return err
 		}
 		documents := make(map[string]int64, len(active))
 		for path, document := range active {
-			plan.live[document.Document.ID], documents[path] = true, document.Document.Ordinal
-		}
-		if snapshot.BaseSnapshotID == nil || !deleted[*snapshot.BaseSnapshotID] {
-			continue
+			documents[path] = document.Document.Ordinal
 		}
 		sources, err := EffectiveSources(ctx, tx, EffectiveSourcesOptions{SnapshotID: snapshot.ID})
 		if err != nil {

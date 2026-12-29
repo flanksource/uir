@@ -154,18 +154,16 @@ func (plan prunePlan) deleteSnapshots(ctx context.Context, tx *gorm.DB, candidat
 	return nil
 }
 
-// deleteDocuments deletes the root's documents no kept snapshot activates, with their postings, whose
-// symbols become orphan candidates.
+// deleteDocuments deletes the root's documents no remaining document delta names, with their postings,
+// whose symbols become orphan candidates. A snapshot serves every document its own deltas name, and by
+// now the deleted snapshots' deltas are gone and no kept snapshot is based on one, so an unnamed
+// document is one no kept snapshot activates.
 func (plan prunePlan) deleteDocuments(ctx context.Context, tx *gorm.DB, candidates map[int64]bool, result *PruneResult) error {
-	var documents []Document
-	if err := tx.WithContext(ctx).Select("id", "ordinal").Where("root_id = ?", plan.root.ID).Order("ordinal").Find(&documents).Error; err != nil {
-		return fmt.Errorf("load documents: %w", err)
-	}
 	var dead []int64
-	for _, document := range documents {
-		if !plan.live[document.ID] {
-			dead = append(dead, document.Ordinal)
-		}
+	if err := tx.WithContext(ctx).Model(&Document{}).Where("root_id = ?", plan.root.ID).
+		Where("NOT EXISTS (SELECT 1 FROM document_deltas d WHERE d.document_ordinal = documents.ordinal)").
+		Order("ordinal").Pluck("ordinal", &dead).Error; err != nil {
+		return fmt.Errorf("find unused documents: %w", err)
 	}
 	return inBatches(dead, func(batch []int64) error {
 		if err := collectHandles(ctx, tx, postingHandles, "document_ordinal", batch, candidates); err != nil {

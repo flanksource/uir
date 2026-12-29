@@ -262,6 +262,9 @@ table "package_coverage" {
     on_delete   = CASCADE
   }
   index "package_coverage_input_idx" { columns = [column.root_id, column.package_path, column.input_hash] }
+  // Without it SQLite finds the coverage a deleted snapshot cascades to by root_id alone, reading the
+  // coverage of every snapshot of the root.
+  index "package_coverage_snapshot_idx" { columns = [column.root_id, column.snapshot_id] }
   check "package_coverage_input_hash_check" { expr = "length(input_hash) = 64" }
   check "package_coverage_export_shape_hash_check" { expr = "(export_shape_hash IS NULL OR length(export_shape_hash) = 64)" }
   check "package_coverage_coverage_check" { expr = "coverage IN ('indexed', 'partial', 'syntax', 'excluded')" }

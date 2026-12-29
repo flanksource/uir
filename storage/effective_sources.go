@@ -36,12 +36,14 @@ roots AS (
 )`, ModuleSnapshot{}.TableName())
 
 // effectiveDeltasSQL returns the first delta per path (newest link first), tombstones included.
+// CROSS JOIN makes SQLite walk the chain and look up each link's deltas; left to choose, it scans the
+// deltas of every snapshot when paths are bound.
 var effectiveDeltasSQL = baseChainSQL + fmt.Sprintf(`,
 ranked AS (
   SELECT d.path_key, d.root_id, d.revision_id, d.operation,
          ROW_NUMBER() OVER (PARTITION BY d.path_key ORDER BY c.depth) AS path_rank
-  FROM %[1]s d JOIN chain c ON c.id = d.snapshot_id
-  %%s
+  FROM chain c CROSS JOIN %[1]s d
+  WHERE %%s
 )
 SELECT t.depth AS tail_depth, t.base_id AS tail_base_id, r.root_count,
        e.path_key, e.root_id, e.revision_id, e.operation
@@ -116,7 +118,7 @@ func EffectiveSources(ctx context.Context, database *gorm.DB, options EffectiveS
 
 func effectiveDeltas(ctx context.Context, database *gorm.DB, options EffectiveSourcesOptions) ([]SourceDelta, error) {
 	snapshotID := options.SnapshotID
-	var predicates []string
+	predicates := []string{"d.snapshot_id = c.id"}
 	args := []any{snapshotID, maxBaseChainDepth}
 	if options.Paths != nil {
 		predicates = append(predicates, "d.path_key IN ?")
@@ -130,12 +132,8 @@ func effectiveDeltas(ctx context.Context, database *gorm.DB, options EffectiveSo
 		predicates = append(predicates, "substr(d.path_key, length(d.path_key) - length(?) + 1) = ?")
 		args = append(args, options.Suffix, options.Suffix)
 	}
-	where := ""
-	if len(predicates) > 0 {
-		where = "WHERE " + strings.Join(predicates, " AND ")
-	}
 	var rows []effectiveDeltaRow
-	if err := database.WithContext(ctx).Raw(fmt.Sprintf(effectiveDeltasSQL, where), args...).Scan(&rows).Error; err != nil {
+	if err := database.WithContext(ctx).Raw(fmt.Sprintf(effectiveDeltasSQL, strings.Join(predicates, " AND ")), args...).Scan(&rows).Error; err != nil {
 		return nil, fmt.Errorf("load effective source deltas for snapshot %s: %w", snapshotID, err)
 	}
 	if len(rows) == 0 {
