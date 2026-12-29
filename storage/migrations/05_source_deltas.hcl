@@ -42,6 +42,8 @@ table "source_revisions" {
   unique "source_revisions_root_id_path_key_content_hash_package_path_key" {
     columns = [column.root_id, column.path_key, column.content_hash, column.package_path, column.git_path]
   }
+  // A prune looks up whether any root still uses a source blob.
+  index "source_revisions_content_hash_idx" { columns = [column.content_hash] }
   check "source_revisions_path_key_check" { expr = "length(path_key) > 0" }
   check "source_revisions_content_hash_check" { expr = "length(content_hash) = 64" }
   check "source_revisions_size_bytes_check" { expr = "size_bytes >= 0" }

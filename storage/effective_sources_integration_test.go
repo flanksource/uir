@@ -149,6 +149,34 @@ var _ = Describe("effective sources", func() {
 		Expect(err).To(MatchError(ContainSubstring("does not exist")))
 	}, Entry("SQLite", sqliteOptions("projection.db")), Entry("PostgreSQL", postgresOptions("uir_source_projection")))
 
+	It("looks up the deltas of each chain link instead of scanning every snapshot's", func(ctx SpecContext) {
+		database := openDB(ctx, sqliteOptions("plan.db")())
+		snapshot := publishedSnapshot(newModuleFixture(database, "/workspace/plan").location, nil, "head", 0, time.Now().UTC())
+		createAll(database, &snapshot)
+		// SQLite plans bound parameters differently from the literals a logger sees.
+		var statement string
+		var bound []any
+		Expect(database.Callback().Row().After("gorm:row").Register("spec:statement", func(tx *gorm.DB) {
+			if statement == "" {
+				statement, bound = tx.Statement.SQL.String(), tx.Statement.Vars
+			}
+		})).To(Succeed())
+		_, err := storage.EffectiveSources(ctx, database, storage.EffectiveSourcesOptions{SnapshotID: snapshot.ID, Paths: []string{"manifest.json"}})
+		Expect(err).NotTo(HaveOccurred())
+		var plan []struct{ Detail string }
+		Expect(database.Raw("EXPLAIN QUERY PLAN "+statement, bound...).Scan(&plan).Error).To(Succeed())
+		Expect(plan).To(ContainElement(HaveField("Detail", And(HavePrefix("SEARCH d "), ContainSubstring("snapshot_id=? AND path_key=?")))))
+	})
+
+	DescribeTable("indexes the lookups a prune repeats", func(ctx SpecContext, statement, index string) {
+		var plan []struct{ Detail string }
+		Expect(openDB(ctx, sqliteOptions("lookups.db")()).Raw("EXPLAIN QUERY PLAN "+statement, "a", "b").Scan(&plan).Error).To(Succeed())
+		Expect(plan).To(ContainElement(HaveField("Detail", ContainSubstring(index))))
+	},
+		Entry("the coverage a deleted snapshot cascades to", "SELECT rowid FROM package_coverage WHERE root_id = ? AND snapshot_id = ?", "package_coverage_snapshot_idx (root_id=? AND snapshot_id=?)"),
+		Entry("the revisions that still use a source blob", "SELECT DISTINCT content_hash FROM source_revisions WHERE content_hash IN (?, ?)", "source_revisions_content_hash_idx (content_hash=?)"),
+	)
+
 	DescribeTable("resolves a 1,000-link base chain with one chain query",
 		func(ctx SpecContext, options func() storage.DBOptions) {
 			database := openDB(ctx, options())
