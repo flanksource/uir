@@ -10,12 +10,12 @@ require (
 	github.com/flanksource/commons-db v0.1.135
 	github.com/flanksource/commons-db/cmd/query v0.1.135
 	github.com/flanksource/gavel v0.0.80-0.20261125042012-0c61ab5112eb
-	github.com/flanksource/sqlglot-go v1.7.22
+	github.com/flanksource/sqlglot-go v1.7.41
 	github.com/go-json-experiment/json v0.0.0-20260820222146-c27c302e5fc3
 	github.com/google/go-cmp v0.7.0
 	github.com/google/pprof v0.0.0-20260802141513-ef3492d7dac3
 	github.com/google/uuid v1.6.1-0.20241114170450-2d3c2a9cc518
-	github.com/klauspost/compress v1.18.7
+	github.com/klauspost/compress v1.20.2
 	github.com/onsi/ginkgo/v2 v2.34.0
 	github.com/onsi/gomega v1.44.0
 	github.com/pkg/diff v0.0.0-20241224192749-4e6772a4315c
