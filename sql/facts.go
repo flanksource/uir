@@ -39,9 +39,20 @@ type SQLFacts struct {
 	// unmapped builtins are omitted. A qualified user function whose bare name
 	// matches a mapped builtin keeps its schema to distinguish them.
 	Functions []string
+	// UnknownColumns are the unqualified columns no table in reach holds, by
+	// WithColumns; without it there are none. A column several tables hold, or a
+	// source WithColumns does not describe may hold, is not among them.
+	UnknownColumns []UnknownColumn
 	// Placeholders are the template placeholders (WithPlaceholder) the body is
 	// written with, each once, in order of appearance.
 	Placeholders []string
+}
+
+// UnknownColumn is one column read by a name no table holds, and the tables
+// looked in, innermost query first, named as TableAccess names them.
+type UnknownColumn struct {
+	Name   string
+	Tables []string
 }
 
 // TableAccess is one table a SQL body reads or writes. Name drops the
@@ -126,8 +137,10 @@ func (e *AccessError) Error() string {
 
 func (e *AccessError) Unwrap() error { return e.cause }
 
-// classifyError is err as an *AccessError: an UnsupportedSQLError keeps its
-// class, anything else is a parse error.
+// classifyError is err as an *AccessError.
+// An UnsupportedSQLError keeps its class. SQL that parsed and sqlglot cannot
+// write back is unsupported too: it may call a function the server has, or one it
+// does not, which only the server can say. Anything else is a parse error.
 func classifyError(err error) error {
 	if accessErr := (*AccessError)(nil); errors.As(err, &accessErr) {
 		return err
@@ -135,6 +148,9 @@ func classifyError(err error) error {
 	var unsupported *analysis.UnsupportedSQLError
 	if errors.As(err, &unsupported) && unsupported.Class != "Create" {
 		return &AccessError{UnsupportedNode: unsupported.Class, Class: "unsupported: " + unsupported.Class, Detail: err.Error(), cause: err}
+	}
+	if unwritable := (*sqlglot.GenerateError)(nil); errors.As(err, &unwritable) {
+		return &AccessError{Class: "unsupported: " + unwritable.What, Detail: err.Error(), cause: err}
 	}
 	return &AccessError{Class: ClassParse, Detail: err.Error(), cause: err}
 }
@@ -296,6 +312,13 @@ func project(u *analysis.Statement, defaultSchema string) (SQLFacts, error) {
 			return SQLFacts{}, &AccessError{Class: ClassParse, Detail: "unknown access " + event.Mode}
 		}
 	}
+	for _, column := range u.Unknown {
+		unknown := UnknownColumn{Name: column.Column}
+		for _, table := range column.Tables {
+			unknown.Tables = append(unknown.Tables, ObjectName(defaultSchema, table.Module, table.Package, table.Type))
+		}
+		facts.UnknownColumns = append(facts.UnknownColumns, unknown)
+	}
 	return facts, nil
 }
 func appendOnce(names []string, name string) []string {
@@ -349,6 +372,10 @@ func (f SQLFacts) clone(variables map[string]string) SQLFacts {
 	if f.Result != nil {
 		out.Result = new(*f.Result)
 		out.Result.Calls = slices.Clone(f.Result.Calls)
+	}
+	for _, column := range f.UnknownColumns {
+		column.Tables = slices.Clone(column.Tables)
+		out.UnknownColumns = append(out.UnknownColumns, column)
 	}
 	for _, table := range f.Tables {
 		table.Columns = slices.Clone(table.Columns)

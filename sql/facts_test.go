@@ -2,8 +2,10 @@ package sql
 
 import (
 	"errors"
-	"github.com/flanksource/sqlglot-go/sqlglot/access/analysis"
 	"regexp"
+
+	"github.com/flanksource/sqlglot-go/sqlglot"
+	"github.com/flanksource/sqlglot-go/sqlglot/access/analysis"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -140,6 +142,21 @@ var _ = Describe("ExtractFacts", func() {
 		Entry("a blank body", "  \n\t ", ClassEmpty, nil),
 		Entry("text that does not parse", "SELECT FROM WHERE ( '[Client:DateOfBirth]'", ClassParse, []string{"Client:DateOfBirth"}),
 		Entry("a schema change, which accesses no data", "CREATE TABLE AsAudit (AuditGUID varchar(36))", ClassParse, nil),
+	)
+
+	DescribeTable("tells SQL the generator cannot write from SQL that does not parse",
+		func(dialect, query, class, detail string) {
+			_, err := ExtractFacts(query, dialect)
+			var accessErr *AccessError
+			Expect(errors.As(err, &accessErr)).To(BeTrue(), "error %v", err)
+			Expect(accessErr.Class).To(Equal(class))
+			Expect(accessErr.Detail).To(ContainSubstring(detail))
+			Expect(errors.Is(err, sqlglot.ErrGenerate)).To(BeTrue())
+		},
+		Entry("a T-SQL function", "sqlserver", "SELECT JSON_ARRAYAGG(LastName) FROM AsClient", "unsupported: JSONArrayAgg", "cannot generate SQL"),
+		Entry("a T-SQL function in a WHERE", "sqlserver", "SELECT LastName FROM AsClient WHERE JSON_ARRAYAGG(LastName) IS NULL", "unsupported: JSONArrayAgg", "render WHERE"),
+		Entry("an Oracle function, which only the server can say it does not have", "sqlserver", "SELECT TO_CHAR(DateOfDeath) FROM AsClient", "unsupported: ToChar", "cannot generate SQL"),
+		Entry("another dialect", "postgres", "SELECT DECODE(a, 1, 2) FROM example", "unsupported: DecodeCase", "cannot generate SQL"),
 	)
 
 	It("reads brackets as quoted identifiers when no placeholder is configured", func() {

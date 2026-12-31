@@ -1,6 +1,7 @@
 package sql
 
 import (
+	"regexp"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -98,6 +99,24 @@ var _ = Describe("WithColumns", func() {
 		other, err := ExtractFacts(joined, "sqlserver", WithColumns(stubColumns{key: "clients only", tables: map[string][]string{"AsClient": {"ClientGUID", "TypeCode"}}}))
 		Expect(err).NotTo(HaveOccurred())
 		Expect([]int{len(parametersByTable(with)), len(parametersByTable(without)), len(parametersByTable(other))}).To(Equal([]int{2, 1, 1}))
+	})
+
+	It("names the columns no table holds and the tables looked in, by their canonical names", func() {
+		const query = `SELECT Flag FROM dbo.AsClient C WHERE EXISTS (SELECT 1 FROM ASCLIENTRELATIONSHIP CR WHERE Kind = [X] AND PRIMARYCLIENTGUID = ClientGUID)`
+		read := func() SQLFacts {
+			facts, err := ExtractFacts(query, "sqlserver", WithColumns(relationshipColumns), WithPlaceholder(regexp.MustCompile(`\[(\w+)\]`)))
+			Expect(err).NotTo(HaveOccurred())
+			return facts
+		}
+		expected := []UnknownColumn{{Name: "Flag", Tables: []string{"AsClient"}}, {Name: "Kind", Tables: []string{"ASCLIENTRELATIONSHIP", "AsClient"}}}
+		first := read()
+		Expect(first.UnknownColumns).To(ConsistOf(expected))
+		first.UnknownColumns[0].Tables[0] = "changed"
+		Expect(read().UnknownColumns).To(ConsistOf(expected))
+
+		without, err := ExtractFacts("SELECT Flag FROM AsClient", "sqlserver")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(without.UnknownColumns).To(BeNil())
 	})
 
 	It("refuses a Columns with an empty key", func() {
