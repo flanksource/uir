@@ -68,6 +68,8 @@ table "symbols" {
   unique "symbols_handle_key" { columns = [column.handle] }
   index "symbols_lookup_idx" { columns = [column.module_key, column.package_path, column.kind, column.owner_id, column.name] }
   index "symbols_search_idx" { columns = [column.search_name, column.module_key, column.id] }
+  // A walk lists the members of each type it reaches, which symbols_lookup_idx cannot serve by owner alone.
+  index "symbols_owner_idx" { columns = [column.owner_id, column.id] }
   check "symbols_id_check" { expr = "length(id) = 64" }
   check "symbols_handle_check" { expr = "handle >= 0" }
   check "symbols_identity_version_check" { expr = "identity_version >= 1" }
