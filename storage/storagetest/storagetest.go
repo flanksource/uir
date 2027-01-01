@@ -10,12 +10,19 @@
 // nothing, for specs that build an older layout before migrating over it.
 // Provisioned databases bypass dbtest's empty-database pool, which otherwise
 // keeps spare databases warm in every test process.
+//
+// sqlglot-go compares checks, defaults and index expressions in a shadow
+// database, and starts a PostgreSQL server of its own for each migration that
+// is not given one. Both functions give the spec a shadow on the test server.
 package storagetest
 
 import (
 	"context"
+	"os"
 
 	"github.com/flanksource/commons-db/dbtest"
+	"github.com/onsi/ginkgo/v2"
+
 	"github.com/flanksource/uir/storage"
 )
 
@@ -26,6 +33,8 @@ import (
 // detection; a spec that changes the schema by hand and expects
 // storage.UirDB to repair it clears SkipDriftDetection.
 func Postgres(name string) storage.DBOptions {
+	ginkgo.GinkgoHelper()
+	shadow()
 	database := dbtest.ForGinkgo(dbtest.Options{Name: name, Provisioner: migrated{}})
 	return storage.DBOptions{DSN: database.DSN(), SkipDriftDetection: true}
 }
@@ -34,7 +43,21 @@ func Postgres(name string) storage.DBOptions {
 // schema is the one of the same name, for specs that set up a previous layout
 // there before storage.UirDB migrates it, or that check a non-default schema.
 func Empty(name string) storage.DBOptions {
+	ginkgo.GinkgoHelper()
+	shadow()
 	return storage.DBOptions{DSN: dbtest.ForGinkgo(dbtest.Options{Name: name, Provisioner: empty{}}).DSN(), Schema: name}
+}
+
+const shadowEnv = "SQLGLOT_SHADOW_DATABASE_URL"
+
+// shadow points the spec's migrations at an empty database on the test server.
+// The database is the spec's own: migrations sharing a shadow create the same
+// tables in it and time out on each other's locks.
+func shadow() {
+	ginkgo.GinkgoHelper()
+	if os.Getenv(shadowEnv) == "" {
+		ginkgo.GinkgoT().Setenv(shadowEnv, dbtest.ForGinkgo(dbtest.Options{Name: "uir_shadow", Provisioner: empty{}}).DSN())
+	}
 }
 
 type migrated struct{}
